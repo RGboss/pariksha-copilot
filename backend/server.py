@@ -6,16 +6,19 @@ import os
 import shutil
 import uuid
 import json
+import time
+import logging
 import urllib.parse
-from typing import Optional, List, Dict, Any
-from datetime import datetime
+from typing import Optional, List, Dict, Any, Literal
+from datetime import datetime, timezone
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Query, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.exc import IntegrityError
 
 # Load environment
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -40,6 +43,45 @@ from backend.planner_service import (
     create_task, get_tasks, toggle_task, delete_task, get_planner_stats
 )
 
+_RESERVED_LOG_ATTRS = {
+    "args", "asctime", "created", "exc_info", "exc_text", "filename",
+    "funcName", "levelname", "levelno", "lineno", "module", "msecs",
+    "message", "msg", "name", "pathname", "process", "processName",
+    "relativeCreated", "stack_info", "thread", "threadName", "taskName",
+}
+
+
+class JsonLogFormatter(logging.Formatter):
+    """Formats log records as single-line structured JSON objects."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        payload = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+        }
+        for key, value in record.__dict__.items():
+            if key not in _RESERVED_LOG_ATTRS and not key.startswith("_"):
+                payload[key] = value
+        if record.exc_info:
+            payload["exception"] = self.formatException(record.exc_info)
+        return json.dumps(payload, default=str)
+
+
+def _configure_logging() -> logging.Logger:
+    logger = logging.getLogger("pariksha")
+    logger.setLevel(logging.INFO)
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(JsonLogFormatter())
+        logger.addHandler(handler)
+    logger.propagate = False
+    return logger
+
+
+logger = _configure_logging()
+
 app = FastAPI(
     title="Government Exam Preparation Platform & AI Tutor",
     version="2.3.0",
@@ -50,6 +92,7 @@ app = FastAPI(
 def on_startup():
     """Ensure database schema is verified and seeded on application startup."""
     init_db()
+    logger.info("application_startup", extra={"event": "startup"})
 
 app.add_middleware(
     CORSMiddleware,
@@ -58,6 +101,51 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def structured_request_logging(request: Request, call_next):
+    request_id = uuid.uuid4().hex[:12]
+    started = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        duration_ms = round((time.perf_counter() - started) * 1000, 2)
+        logger.exception(
+            "request_failed",
+            extra={
+                "request_id": request_id,
+                "method": request.method,
+                "path": request.url.path,
+                "duration_ms": duration_ms,
+            },
+        )
+        raise
+    duration_ms = round((time.perf_counter() - started) * 1000, 2)
+    response.headers["X-Request-ID"] = request_id
+    logger.info(
+        "request_completed",
+        extra={
+            "request_id": request_id,
+            "method": request.method,
+            "path": request.url.path,
+            "status_code": response.status_code,
+            "duration_ms": duration_ms,
+        },
+    )
+    return response
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    logger.exception(
+        "unhandled_exception",
+        extra={"method": request.method, "path": request.url.path},
+    )
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error. Please try again later."},
+    )
 
 @app.get("/health")
 def root_health():
@@ -69,24 +157,40 @@ def health_check():
     """Health check endpoint for platform monitoring."""
     return {"status": "ok", "app": "pariksha-copilot", "version": "2.3.0"}
 
-@app.get("/download/app-debug.apk")
-@app.get("/api/download/apk")
-def download_android_apk():
-    """Serves the latest Pariksha Copilot Android APK for mobile devices."""
-    candidates = [
-        os.path.join(BASE_DIR, "release", "pariksha-copilot.apk"),
-        os.path.join(BASE_DIR, "android-app", "app", "build", "outputs", "apk", "debug", "app-debug.apk"),
-        os.path.join(BASE_DIR, "release", "app-debug.apk"),
-        os.path.join(BASE_DIR, "app-debug.apk")
-    ]
+APP_DEBUG_APK_CANDIDATES = [
+    os.path.join(BASE_DIR, "android-app", "app", "build", "outputs", "apk", "debug", "app-debug.apk"),
+    os.path.join(BASE_DIR, "release", "app-debug.apk"),
+    os.path.join(BASE_DIR, "app-debug.apk"),
+    os.path.join(BASE_DIR, "release", "pariksha-copilot.apk"),
+]
+
+RELEASE_APK_CANDIDATES = [
+    os.path.join(BASE_DIR, "release", "pariksha-copilot.apk"),
+    *APP_DEBUG_APK_CANDIDATES,
+]
+
+
+def _serve_apk(candidates: List[str]) -> FileResponse:
     for apk_path in candidates:
         if os.path.exists(apk_path):
             return FileResponse(
                 path=apk_path,
                 filename="pariksha-copilot.apk",
-                media_type="application/vnd.android.package-archive"
+                media_type="application/vnd.android.package-archive",
             )
     raise HTTPException(status_code=404, detail="Android APK not found on server")
+
+
+@app.get("/download/app-debug.apk")
+def download_android_apk():
+    """Serves the debug APK, falling back to the release APK when missing."""
+    return _serve_apk(APP_DEBUG_APK_CANDIDATES)
+
+
+@app.get("/api/download/apk")
+def download_latest_apk():
+    """Serves the latest Pariksha Copilot Android APK for mobile devices."""
+    return _serve_apk(RELEASE_APK_CANDIDATES)
 
 UPLOADS_DIR = os.environ.get("UPLOAD_DIR", os.path.join(BASE_DIR, "uploads"))
 os.makedirs(UPLOADS_DIR, exist_ok=True)
@@ -155,28 +259,39 @@ class ApiKeyUpdate(BaseModel):
 class GenerateFlashcardsRequest(BaseModel):
     document_id: Optional[str] = None
     topic: Optional[str] = None
-    count: Optional[int] = 5
+    count: Optional[int] = Field(default=5, ge=1, le=50)
     category: Optional[str] = "High-Yield Facts"
 
 class ReviewFlashcardRequest(BaseModel):
-    rating: str  # 'again', 'hard', 'good', 'easy'
+    rating: Literal["again", "hard", "good", "easy"]
 
 class GenerateQuizRequest(BaseModel):
     document_id: Optional[str] = None
     topic: Optional[str] = None
     exam_name: Optional[str] = "Competitive Exam"
-    question_count: Optional[int] = 5
+    question_count: Optional[int] = Field(default=5, ge=1, le=50)
 
 class SubmitQuizRequest(BaseModel):
     answers: Dict[str, int]
-    time_spent_seconds: Optional[int] = 0
+    time_spent_seconds: Optional[int] = Field(default=0, ge=0)
 
 class CreateTaskRequest(BaseModel):
-    title: str
+    title: str = Field(..., min_length=1, max_length=500)
     description: Optional[str] = ""
     category: Optional[str] = "Revision"
     priority: Optional[str] = "High"
     due_date: Optional[str] = None
+
+    @field_validator("due_date")
+    @classmethod
+    def validate_due_date(cls, value: Optional[str]) -> Optional[str]:
+        if value is None or not value.strip():
+            return value
+        try:
+            datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("due_date must be a valid ISO 8601 date or datetime") from exc
+        return value.strip()
 
 # ==============================================================
 # AUTHENTICATION DEPENDENCY & HELPERS
@@ -242,6 +357,13 @@ def signup(req: SignupRequest):
             "token": token,
             "user": user_dict
         }
+    except IntegrityError:
+        session.rollback()
+        logger.warning(
+            "signup_integrity_conflict",
+            extra={"event": "signup_duplicate_email", "email": req.email.strip().lower()},
+        )
+        raise HTTPException(status_code=400, detail="An account with this email already exists.")
     finally:
         session.close()
 
@@ -919,6 +1041,42 @@ def planner_statistics(current_user: User = Depends(get_current_user)):
 # ==============================================================
 # CURRICULUM & QUESTIONS PRESERVATION (PUBLIC)
 # ==============================================================
+
+@app.get("/api/stats")
+def get_platform_stats():
+    stages = CURRICULUM.get("stages", [])
+    chapter_total = sum(len(s.get("chapters", [])) for s in stages)
+    return {
+        "stages": len(stages),
+        "chapters": chapter_total,
+        "questions": len(QUESTION_BANK),
+        "documents": len([f for f in os.listdir(UPLOADS_DIR) if not f.startswith(".")]) if os.path.isdir(UPLOADS_DIR) else 0,
+    }
+
+
+@app.get("/api/search")
+def search_curriculum(q: str = Query(..., min_length=1), limit: int = Query(default=50, ge=1, le=100)):
+    term = q.strip().lower()
+    matching_chapters = []
+    for stage in CURRICULUM.get("stages", []):
+        for chapter in stage.get("chapters", []):
+            haystack = f"{chapter.get('title', '')} {chapter.get('lecture_notes', '')}".lower()
+            if term in haystack:
+                matching_chapters.append({
+                    "id": chapter.get("id"),
+                    "title": chapter.get("title"),
+                    "stage": stage.get("title"),
+                })
+    matching_questions = [
+        item for item in QUESTION_BANK
+        if term in json.dumps(item, ensure_ascii=False).lower()
+    ][:limit]
+    return {
+        "query": q,
+        "chapters": matching_chapters[:limit],
+        "questions": matching_questions,
+    }
+
 
 @app.get("/api/curriculum")
 def get_curriculum():

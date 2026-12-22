@@ -7,18 +7,18 @@ Automated Test Suite for Pariksha Copilot Extended Features:
 """
 
 import uuid
-import requests
-import json
+from fastapi.testclient import TestClient
 
-BASE_URL = "http://127.0.0.1:8000"
+from main import app
 
-def run_tests():
+
+def run_tests(client):
     print("=== STARTING EXTENDED FEATURES TEST SUITE ===")
 
     # 1. Register User A
     uid = uuid.uuid4().hex[:6]
     email_a = f"aspirant.vikram.{uid}@portal.in"
-    res_a = requests.post(f"{BASE_URL}/api/auth/signup", json={
+    res_a = client.post("/api/auth/signup", json={
         "name": "Vikram Singh",
         "email": email_a,
         "password": "Password123!",
@@ -32,8 +32,8 @@ def run_tests():
 
     # 2. Test Flashcard Generation
     print("\n[2] Testing POST /api/flashcards/generate")
-    fc_gen = requests.post(
-        f"{BASE_URL}/api/flashcards/generate",
+    fc_gen = client.post(
+        "/api/flashcards/generate",
         headers=headers_a,
         json={"topic": "Fundamental Rights and Directive Principles", "count": 4, "category": "Polity"}
     )
@@ -48,7 +48,7 @@ def run_tests():
 
     # 3. Test Flashcard Listing
     print("\n[3] Testing GET /api/flashcards")
-    fc_list = requests.get(f"{BASE_URL}/api/flashcards", headers=headers_a)
+    fc_list = client.get("/api/flashcards", headers=headers_a)
     assert fc_list.status_code == 200
     assert fc_list.json()["total"] == len(cards)
     print(f"-> Verified: Total saved cards: {fc_list.json()['total']}")
@@ -56,8 +56,8 @@ def run_tests():
     # 4. Test Flashcard Leitner Spaced Review
     print("\n[4] Testing POST /api/flashcards/{id}/review")
     card_id = sample_card["id"]
-    rev_res = requests.post(
-        f"{BASE_URL}/api/flashcards/{card_id}/review",
+    rev_res = client.post(
+        f"/api/flashcards/{card_id}/review",
         headers=headers_a,
         json={"rating": "good"}
     )
@@ -69,7 +69,7 @@ def run_tests():
 
     # 5. Test Flashcard Markdown Export
     print("\n[5] Testing GET /api/flashcards/export")
-    exp_res = requests.get(f"{BASE_URL}/api/flashcards/export", headers=headers_a)
+    exp_res = client.get("/api/flashcards/export", headers=headers_a)
     assert exp_res.status_code == 200
     md = exp_res.json()["markdown"]
     assert "High-Yield Study Flashcards Deck" in md
@@ -77,8 +77,8 @@ def run_tests():
 
     # 6. Test Mock Quiz Generation
     print("\n[6] Testing POST /api/quiz/generate")
-    q_gen = requests.post(
-        f"{BASE_URL}/api/quiz/generate",
+    q_gen = client.post(
+        "/api/quiz/generate",
         headers=headers_a,
         json={"topic": "Monetary Policy & Fiscal Responsibility", "exam_name": "SEBI / Banking", "question_count": 3}
     )
@@ -97,8 +97,8 @@ def run_tests():
     # Provide answers: choose correct answer for first question, intentional distractor for second
     correct_idx = first_q["answer_index"]
     user_answers = {"0": correct_idx, "1": 3, "2": 2}
-    sub_res = requests.post(
-        f"{BASE_URL}/api/quiz/{quiz_id}/submit",
+    sub_res = client.post(
+        f"/api/quiz/{quiz_id}/submit",
         headers=headers_a,
         json={"answers": user_answers, "time_spent_seconds": 145}
     )
@@ -112,15 +112,15 @@ def run_tests():
 
     # 8. Test Quiz Listing
     print("\n[8] Testing GET /api/quiz")
-    qz_list = requests.get(f"{BASE_URL}/api/quiz", headers=headers_a)
+    qz_list = client.get("/api/quiz", headers=headers_a)
     assert qz_list.status_code == 200
     assert qz_list.json()["total"] >= 1
     print(f"-> Verified user quiz list: {qz_list.json()['total']} quizzes with recorded attempts.")
 
     # 9. Test Study Planner Tasks
     print("\n[9] Testing Study Planner Task Management")
-    task_res = requests.post(
-        f"{BASE_URL}/api/planner/tasks",
+    task_res = client.post(
+        "/api/planner/tasks",
         headers=headers_a,
         json={"title": "Revise Laxmikanth Chapter 7 (Fundamental Rights)", "priority": "High", "category": "Polity"}
     )
@@ -129,21 +129,21 @@ def run_tests():
     task1_id = task1["id"]
     print(f"-> Created task: '{task1['title']}', Priority: {task1['priority']}")
 
-    task_res2 = requests.post(
-        f"{BASE_URL}/api/planner/tasks",
+    task_res2 = client.post(
+        "/api/planner/tasks",
         headers=headers_a,
         json={"title": "Solve 25 CSAT Quantitative Reasoning questions", "priority": "Medium", "category": "Aptitude"}
     )
     assert task_res2.status_code == 200
 
     # Toggle task
-    tog_res = requests.post(f"{BASE_URL}/api/planner/tasks/{task1_id}/toggle", headers=headers_a)
+    tog_res = client.post(f"/api/planner/tasks/{task1_id}/toggle", headers=headers_a)
     assert tog_res.status_code == 200
     assert tog_res.json()["task"]["is_completed"] is True
     print(f"-> Toggled task completion: is_completed = {tog_res.json()['task']['is_completed']}")
 
     # Get Planner Stats
-    stats_res = requests.get(f"{BASE_URL}/api/planner/stats", headers=headers_a)
+    stats_res = client.get("/api/planner/stats", headers=headers_a)
     assert stats_res.status_code == 200
     stats = stats_res.json()
     print(f"-> Planner Stats: Total: {stats['total_tasks']}, Completed: {stats['completed_tasks']}, Rate: {stats['completion_rate']}%, Streak: {stats['streak_days']} days")
@@ -154,7 +154,7 @@ def run_tests():
     # 10. Multi-User Isolation Verification
     print("\n[10] Testing Strict Multi-User Isolation")
     email_b = f"aspirant.kavita.{uid}@portal.in"
-    res_b = requests.post(f"{BASE_URL}/api/auth/signup", json={
+    res_b = client.post("/api/auth/signup", json={
         "name": "Kavita Rao",
         "email": email_b,
         "password": "Password123!",
@@ -164,9 +164,9 @@ def run_tests():
     headers_b = {"Authorization": f"Bearer {token_b}"}
 
     # User B should have 0 flashcards, 0 quizzes, and 0 tasks
-    b_fc = requests.get(f"{BASE_URL}/api/flashcards", headers=headers_b).json()
-    b_qz = requests.get(f"{BASE_URL}/api/quiz", headers=headers_b).json()
-    b_tsk = requests.get(f"{BASE_URL}/api/planner/tasks", headers=headers_b).json()
+    b_fc = client.get("/api/flashcards", headers=headers_b).json()
+    b_qz = client.get("/api/quiz", headers=headers_b).json()
+    b_tsk = client.get("/api/planner/tasks", headers=headers_b).json()
 
     assert b_fc["total"] == 0, f"User B saw User A's flashcards! {b_fc}"
     assert b_qz["total"] == 0, f"User B saw User A's quizzes! {b_qz}"
@@ -175,5 +175,12 @@ def run_tests():
 
     print("\n=== ALL EXTENDED FEATURE TESTS PASSED WITH 100% SUCCESS! ===")
 
+
+def test_extended_features():
+    with TestClient(app) as client:
+        run_tests(client)
+
+
 if __name__ == "__main__":
-    run_tests()
+    with TestClient(app) as client:
+        run_tests(client)
