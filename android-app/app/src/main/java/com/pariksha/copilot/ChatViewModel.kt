@@ -35,7 +35,10 @@ data class AppUiState(
     val selectedQuizAnswers: Map<Int, Int> = emptyMap(),
     val quizTimeLeftSeconds: Int = 600,
     val isQuizTimerActive: Boolean = false,
-    val quizAttemptResult: QuizAttemptResult? = null
+    val quizAttemptResult: QuizAttemptResult? = null,
+    val dailyPlanSessions: List<DailyPlanSession> = DEFAULT_DAILY_PLAN,
+    val examNewsFeed: List<ExamNewsItem> = DEFAULT_EXAM_NEWS,
+    val examDeadlines: List<ExamDeadlineItem> = DEFAULT_EXAM_DEADLINES
 )
 
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
@@ -191,6 +194,48 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteTask(taskId: String) {
         _uiState.value = _uiState.value.copy(
             tasks = _uiState.value.tasks.filterNot { it.id == taskId }
+        )
+    }
+
+    // ==========================================
+    // DAILY STUDY PLAN, EXAM NEWS & DEADLINES
+    // ==========================================
+
+    fun toggleDailySession(sessionId: String) {
+        val updated = _uiState.value.dailyPlanSessions.map { session ->
+            if (session.id == sessionId) session.copy(isCompleted = !session.isCompleted) else session
+        }
+        _uiState.value = _uiState.value.copy(dailyPlanSessions = updated)
+    }
+
+    fun refreshExamNewsFeed() {
+        val current = _uiState.value.examNewsFeed
+        if (current.size > 1) {
+            _uiState.value = _uiState.value.copy(examNewsFeed = current.drop(1) + current.first())
+        }
+    }
+
+    fun addExamDeadline(title: String, examName: String, daysLeft: Int, category: String = "Custom") {
+        if (title.isBlank()) return
+        val safeDays = daysLeft.coerceAtLeast(0)
+        val urgency = when {
+            safeDays <= 7 -> "critical"
+            safeDays <= 15 -> "high"
+            safeDays <= 30 -> "medium"
+            else -> "low"
+        }
+        val deadline = ExamDeadlineItem(
+            id = "deadline-" + System.currentTimeMillis(),
+            examName = examName.ifBlank { _uiState.value.targetExam },
+            title = title.trim(),
+            dateLabel = if (safeDays == 0) "Today" else "In $safeDays days",
+            daysLeft = safeDays,
+            urgency = urgency,
+            category = category,
+            note = "Tracked by you"
+        )
+        _uiState.value = _uiState.value.copy(
+            examDeadlines = (listOf(deadline) + _uiState.value.examDeadlines).sortedBy { it.daysLeft }
         )
     }
 

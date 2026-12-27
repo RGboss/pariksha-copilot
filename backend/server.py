@@ -42,6 +42,14 @@ from backend.quiz_service import (
 from backend.planner_service import (
     create_task, get_tasks, toggle_task, delete_task, get_planner_stats
 )
+from backend.daily_service import (
+    get_daily_plan as build_daily_plan,
+    set_session_progress,
+    get_daily_news,
+    get_daily_deadlines,
+    create_deadline,
+    delete_deadline,
+)
 
 _RESERVED_LOG_ATTRS = {
     "args", "asctime", "created", "exc_info", "exc_text", "filename",
@@ -292,6 +300,33 @@ class CreateTaskRequest(BaseModel):
         except ValueError as exc:
             raise ValueError("due_date must be a valid ISO 8601 date or datetime") from exc
         return value.strip()
+
+class DailyProgressRequest(BaseModel):
+    item_id: str = Field(..., min_length=1, max_length=120)
+    completed: bool = True
+    date: Optional[str] = None
+
+class CreateDeadlineRequest(BaseModel):
+    title: str = Field(..., min_length=1, max_length=255)
+    deadline_date: str = Field(..., min_length=8, max_length=40)
+    exam_name: Optional[str] = "General"
+    description: Optional[str] = ""
+    category: Optional[str] = "Custom"
+
+    @field_validator("deadline_date")
+    @classmethod
+    def validate_deadline_date(cls, value: str) -> str:
+        raw = value.strip()
+        if not raw:
+            raise ValueError("deadline_date is required")
+        try:
+            datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:
+            try:
+                datetime.strptime(raw[:10], "%Y-%m-%d")
+            except ValueError as exc:
+                raise ValueError("deadline_date must be a valid ISO 8601 date") from exc
+        return raw
 
 # ==============================================================
 # AUTHENTICATION DEPENDENCY & HELPERS
@@ -1037,6 +1072,103 @@ def planner_statistics(current_user: User = Depends(get_current_user)):
     """Returns study metrics, completion rate, and current streak."""
     stats = get_planner_stats(user_id=current_user.id)
     return stats
+
+# ==============================================================
+# DAILY STUDY, EXAM PAPERS & GOV EXAM NEWS MODULE
+# ==============================================================
+
+@app.get("/api/daily/plan")
+def daily_study_plan(
+    request: Request,
+    date: Optional[str] = None,
+    exam: Optional[str] = None,
+    daily_hours: float = Query(default=4.0, ge=1.0, le=16.0),
+):
+    """Returns a daily AI/fallback study plan merged with the user's progress."""
+    user = get_optional_user(request)
+    exam_name = (exam or (user.target_exam if user else None) or "SEBI Grade A (IT Stream)").strip()
+    return build_daily_plan(
+        user_id=user.id if user else None,
+        exam=exam_name,
+        date_str=date,
+        daily_hours=daily_hours,
+    )
+
+
+@app.post("/api/daily/plan/progress")
+@app.post("/api/daily/progress")
+def update_daily_plan_progress(req: DailyProgressRequest, request: Request):
+    """Marks a daily plan session complete/incomplete and tracks study streak."""
+    user = get_optional_user(request)
+    result = set_session_progress(
+        user_id=user.id if user else None,
+        item_id=req.item_id,
+        completed=req.completed,
+        date_str=req.date,
+    )
+    return {"status": "success", **result}
+
+
+@app.get("/api/daily/news")
+def daily_exam_news(
+    date: Optional[str] = None,
+    limit: int = Query(default=12, ge=1, le=40),
+    category: Optional[str] = None,
+    refresh: bool = False,
+):
+    """Fetches public gov exam news, study material and previous papers with fallback."""
+    return get_daily_news(
+        date_str=date,
+        limit=limit,
+        category=category,
+        force_refresh=refresh,
+    )
+
+
+@app.get("/api/daily/deadlines")
+def daily_exam_deadlines(
+    request: Request,
+    date: Optional[str] = None,
+    upcoming_only: bool = True,
+    exam: Optional[str] = None,
+):
+    """Lists official and user-tracked exam deadlines with days remaining."""
+    user = get_optional_user(request)
+    return get_daily_deadlines(
+        user_id=user.id if user else None,
+        date_str=date,
+        upcoming_only=upcoming_only,
+        exam=exam,
+    )
+
+
+@app.post("/api/daily/deadlines")
+def add_exam_deadline(req: CreateDeadlineRequest, request: Request):
+    """Adds a user-tracked exam deadline."""
+    user = get_optional_user(request)
+    try:
+        deadline = create_deadline(
+            user_id=user.id if user else None,
+            title=req.title,
+            deadline_date=req.deadline_date,
+            exam_name=req.exam_name or "General",
+            description=req.description or "",
+            category=req.category or "Custom",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"status": "success", "deadline": deadline}
+
+
+@app.delete("/api/daily/deadlines/{deadline_id}")
+def remove_exam_deadline(deadline_id: str, request: Request):
+    """Deletes a user-tracked exam deadline."""
+    user = get_optional_user(request)
+    deleted = delete_deadline(user.id if user else None, deadline_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Deadline not found.")
+    return {"status": "success", "deleted_id": deadline_id}
+
 
 # ==============================================================
 # CURRICULUM & QUESTIONS PRESERVATION (PUBLIC)

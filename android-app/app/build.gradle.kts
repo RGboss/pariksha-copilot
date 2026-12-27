@@ -7,12 +7,12 @@ plugins {
 
 android {
     namespace = "com.pariksha.copilot"
-    compileSdk = 35
+    compileSdk = 34
 
     defaultConfig {
         applicationId = "com.pariksha.copilot"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 34
         versionCode = 1
         versionName = "1.0.0"
 
@@ -74,4 +74,10 @@ dependencies {
 
     // Debug
     debugImplementation(libs.androidx.ui.tooling)
+}
+
+configurations.all {
+    resolutionStrategy {
+        force("androidx.core:core-ktx:1.13.1", "androidx.core:core:1.13.1")
+    }
 }

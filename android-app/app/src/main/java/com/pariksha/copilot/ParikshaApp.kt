@@ -109,7 +109,9 @@ fun ParikshaApp(
                         selectedTab = AppTab.CHAT
                     },
                     onNavigateToFlashcards = { selectedTab = AppTab.CARDS },
-                    onNavigateToQuiz = { selectedTab = AppTab.QUIZ }
+                    onNavigateToQuiz = { selectedTab = AppTab.QUIZ },
+                    onToggleDailySession = viewModel::toggleDailySession,
+                    onRefreshNews = viewModel::refreshExamNewsFeed
                 )
                 AppTab.CHAT -> ChatScreen(
                     uiState = uiState,
