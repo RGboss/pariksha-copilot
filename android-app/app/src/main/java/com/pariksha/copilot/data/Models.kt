@@ -384,3 +384,240 @@ val DEFAULT_QUIZZES = listOf(
         )
     )
 )
+
+// ==========================================================
+// GEN-Z DAILY STUDY PLAN / EXAM NEWS / DEADLINES
+// ==========================================================
+
+@Serializable
+data class DailyPlanSession(
+    val id: String,
+    val timeSlot: String,
+    val title: String,
+    val subject: String,
+    val topic: String = "",
+    val durationMinutes: Int = 30,
+    val sessionType: String = "concept",
+    val isCompleted: Boolean = false
+)
+
+@Serializable
+data class ExamNewsItem(
+    val id: String,
+    val title: String,
+    val summary: String,
+    val source: String,
+    val category: String,
+    val badge: String = "NEWS",
+    val timeAgo: String = "Today",
+    val url: String = "",
+    val itemType: String = "news", // news | material | paper
+    val examTag: String = "Govt Exams"
+)
+
+@Serializable
+data class ExamDeadlineItem(
+    val id: String,
+    val examName: String,
+    val title: String,
+    val dateLabel: String,
+    val daysLeft: Int,
+    val urgency: String = "medium", // critical | high | medium | low
+    val category: String = "Exam",
+    val note: String = ""
+)
+
+val DEFAULT_DAILY_PLAN = listOf(
+    DailyPlanSession(
+        id = "plan-1",
+        timeSlot = "07:00",
+        title = "Active Recall Warm-up: Polity + Economy",
+        subject = "Revision",
+        topic = "Fundamental Rights & Monetary Policy",
+        durationMinutes = 25,
+        sessionType = "warmup",
+        isCompleted = true
+    ),
+    DailyPlanSession(
+        id = "plan-2",
+        timeSlot = "09:30",
+        title = "DBMS Normalization Deep Dive (3NF vs BCNF)",
+        subject = "DBMS",
+        topic = "Functional Dependencies + SQL Joins",
+        durationMinutes = 55,
+        sessionType = "concept",
+        isCompleted = false
+    ),
+    DailyPlanSession(
+        id = "plan-3",
+        timeSlot = "12:00",
+        title = "Timed CBT Sprint: 20 Mixed MCQs",
+        subject = "Mock Test",
+        topic = "Negative marking practice",
+        durationMinutes = 30,
+        sessionType = "practice",
+        isCompleted = false
+    ),
+    DailyPlanSession(
+        id = "plan-4",
+        timeSlot = "15:30",
+        title = "Securities Law: SEBI Act & PIT Regulations",
+        subject = "Securities Law",
+        topic = "UPSI, Trading Window & SAT Appeals",
+        durationMinutes = 45,
+        sessionType = "concept",
+        isCompleted = false
+    ),
+    DailyPlanSession(
+        id = "plan-5",
+        timeSlot = "18:30",
+        title = "Networking Rapid Revision: TCP/IP + OSI",
+        subject = "Networks",
+        topic = "TCP 3-way handshake & subnetting",
+        durationMinutes = 40,
+        sessionType = "revision",
+        isCompleted = false
+    )
+)
+
+val DEFAULT_EXAM_NEWS = listOf(
+    ExamNewsItem(
+        id = "news-sebi", 
+        title = "SEBI Grade A 2026: Phase I & Phase II IT Stream Pattern Out",
+        summary = "Objective Phase I + descriptive Phase II with IT professional knowledge. Focus on securities law, DBMS, networks and current financial affairs.",
+        source = "SEBI Official",
+        category = "Gov Exam News",
+        badge = "🔥 HOT",
+        timeAgo = "2h ago",
+        url = "https://www.sebi.gov.in/careers.html",
+        itemType = "news",
+        examTag = "SEBI Grade A"
+    ),
+    ExamNewsItem(
+        id = "material-dbms",
+        title = "DBMS Normalization One-Page Revision Sheet (1NF → BCNF)",
+        summary = "Candidate keys, partial vs transitive dependencies, and BCNF exam traps explained with quick examples for IT officer papers.",
+        source = "Pariksha Study Desk",
+        category = "Study Material",
+        badge = "📘 MATERIAL",
+        timeAgo = "Today",
+        url = "https://nptel.ac.in/courses/106105175",
+        itemType = "material",
+        examTag = "IT Officer"
+    ),
+    ExamNewsItem(
+        id = "paper-rbi",
+        title = "RBI Grade B Phase I Previous Year Paper + Answer Key",
+        summary = "Full-length memory-based paper covering General Awareness, English, Quant and Reasoning with detailed solutions.",
+        source = "RBI PYQ Archive",
+        category = "Previous Papers",
+        badge = "📝 PYQ",
+        timeAgo = "1d ago",
+        url = "https://www.rbi.org.in/Scripts/BS_Careers.aspx",
+        itemType = "paper",
+        examTag = "RBI Grade B"
+    ),
+    ExamNewsItem(
+        id = "news-upsc",
+        title = "UPSC CSE Prelims 2026: CSAT Qualifying Strategy That Works",
+        summary = "Clear CSAT with a 2-minute-per-question cap. Practise comprehension and basic numeracy daily without neglecting GS.",
+        source = "UPSC Official",
+        category = "Gov Exam News",
+        badge = "⚡ TRENDING",
+        timeAgo = "5h ago",
+        url = "https://www.upsc.gov.in/",
+        itemType = "news",
+        examTag = "UPSC CSE"
+    ),
+    ExamNewsItem(
+        id = "material-rbi",
+        title = "Monetary Policy & RBI Instruments Capsule",
+        summary = "Repo, reverse repo, CRR, SLR, MSF, OMO and the liquidity adjustment facility corridor in crisp bullet points.",
+        source = "RBI Publications",
+        category = "Study Material",
+        badge = "📘 CAPSULE",
+        timeAgo = "Today",
+        url = "https://www.rbi.org.in/FinancialEducation/Home.aspx",
+        itemType = "material",
+        examTag = "RBI Grade B"
+    ),
+    ExamNewsItem(
+        id = "paper-ibps",
+        title = "IBPS SO IT Officer Scale-I Professional Knowledge PYQ",
+        summary = "Previous year questions on DBMS, Operating Systems, Networks, Software Engineering and Web Technologies.",
+        source = "IBPS PYQ Archive",
+        category = "Previous Papers",
+        badge = "📝 PYQ",
+        timeAgo = "2d ago",
+        url = "https://www.ibps.in/",
+        itemType = "paper",
+        examTag = "IBPS SO"
+    ),
+    ExamNewsItem(
+        id = "news-ssc",
+        title = "SSC CGL Tier I Shift-Wise Paper Analysis & Expected Cutoff",
+        summary = "Balance speed and accuracy across the four sections. Attempt easy Quant and Reasoning sets first for maximum score.",
+        source = "SSC Official",
+        category = "Gov Exam News",
+        badge = "🎯 ANALYSIS",
+        timeAgo = "1d ago",
+        url = "https://ssc.gov.in/",
+        itemType = "news",
+        examTag = "SSC CGL"
+    ),
+    ExamNewsItem(
+        id = "material-polity",
+        title = "Polity Quick Notes: Fundamental Rights & DPSP Mapping",
+        summary = "Article-wise chart, landmark amendments, writ jurisdiction and directive principles for fast revision.",
+        source = "Pariksha Study Desk",
+        category = "Study Material",
+        badge = "📘 NOTES",
+        timeAgo = "Today",
+        url = "https://www.upsc.gov.in/",
+        itemType = "material",
+        examTag = "UPSC CSE"
+    )
+)
+
+val DEFAULT_EXAM_DEADLINES = listOf(
+    ExamDeadlineItem(
+        id = "deadline-1",
+        examName = "SEBI Grade A",
+        title = "Phase I CBT Admit Card",
+        dateLabel = "In 5 days",
+        daysLeft = 5,
+        urgency = "critical",
+        category = "Admit Card",
+        note = "Download and check exam centre details"
+    ),
+    ExamDeadlineItem(
+        id = "deadline-2",
+        examName = "RBI Grade B",
+        title = "Phase I Objective Test",
+        dateLabel = "In 12 days",
+        daysLeft = 12,
+        urgency = "high",
+        category = "Exam",
+        note = "2 full-length mocks left in planner"
+    ),
+    ExamDeadlineItem(
+        id = "deadline-3",
+        examName = "IBPS SO",
+        title = "Prelims Exam Window",
+        dateLabel = "In 21 days",
+        daysLeft = 21,
+        urgency = "medium",
+        category = "Exam",
+        note = "Focus: Professional Knowledge + Reasoning"
+    ),
+    ExamDeadlineItem(
+        id = "deadline-4",
+        examName = "SSC CGL",
+        title = "Tier I Exam Date",
+        dateLabel = "In 34 days",
+        daysLeft = 34,
+        urgency = "low",
+        category = "Exam",
+        note = "Daily Quant + English sectional tests"
+    )
+)

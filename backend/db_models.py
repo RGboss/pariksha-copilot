@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from typing import Optional, List, Dict, Any, Tuple
 
 from sqlalchemy import (
-    create_engine, Column, String, Integer, Float, Text, DateTime, ForeignKey, desc, text, inspect
+    create_engine, Column, String, Integer, Float, Text, DateTime, ForeignKey, desc, text, inspect, UniqueConstraint
 )
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship, scoped_session
 
@@ -335,6 +335,59 @@ class StudyTask(Base):
             "completed_at": self.completed_at.isoformat() if self.completed_at else None,
             "created_at": self.created_at.isoformat() if self.created_at else None
         }
+
+class DailyPlanProgress(Base):
+    __tablename__ = "daily_plan_progress"
+    __table_args__ = (
+        UniqueConstraint("user_id", "plan_date", "item_id", name="uq_daily_plan_progress"),
+    )
+
+    id = Column(String(64), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(String(64), nullable=False, index=True)
+    plan_date = Column(String(10), nullable=False, index=True)
+    item_id = Column(String(100), nullable=False)
+    completed = Column(Integer, default=0)
+    completed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "user_id": self.user_id,
+            "date": self.plan_date,
+            "item_id": self.item_id,
+            "completed": bool(self.completed),
+            "completed_at": self.completed_at.isoformat() if self.completed_at else None,
+        }
+
+
+class ExamDeadline(Base):
+    __tablename__ = "exam_deadlines"
+
+    id = Column(String(64), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(String(64), nullable=True, index=True)
+    title = Column(String(255), nullable=False)
+    exam_name = Column(String(150), default="General")
+    deadline_date = Column(String(20), nullable=False)
+    description = Column(Text, default="")
+    category = Column(String(100), default="Exam")
+    source_url = Column(String(500), default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "user_id": self.user_id,
+            "title": self.title,
+            "exam_name": self.exam_name,
+            "deadline_date": self.deadline_date,
+            "description": self.description,
+            "category": self.category,
+            "source_url": self.source_url,
+            "source": "user",
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
 
 # Automatic Migration & Table Initialization
 def _run_migrations():

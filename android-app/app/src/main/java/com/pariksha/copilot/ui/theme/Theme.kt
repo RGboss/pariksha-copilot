@@ -1,97 +1,128 @@
 package com.pariksha.copilot.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-// Scholarly Exam Portal Theme Colors (Matching Web Portal)
-val Slate950 = Color(0xFF0A0F1D) // Deep Midnight Background
-val Slate900 = Color(0xFF0F172A) // Surface Card Background
-val Slate800 = Color(0xFF1E293B) // Card Border / Elevated Surface
-val Slate700 = Color(0xFF334155) // Subtle Borders
-val Slate600 = Color(0xFF475569) // Outline / Disabled
-val Slate500 = Color(0xFF64748B) // Muted Icon
-val Slate400 = Color(0xFF94A3B8) // Secondary Text
-val Slate300 = Color(0xFFCBD5E1) // Soft Text
-val Slate200 = Color(0xFFE2E8F0) // Subtle Header
-val Slate100 = Color(0xFFF1F5F9) // Primary High Contrast Text
-val Slate50  = Color(0xFFF8FAFC) // Bright White Accent
+// ==========================================================
+// GEN-Z STUDENT DESIGN SYSTEM — OBSIDIAN / VIOLET / CYAN / LIME
+// ==========================================================
 
-val Amber500 = Color(0xFFF59E0B) // Topper Gold Accent
-val Amber400 = Color(0xFFFBBF24) // Bright Gold Accent
-val Amber600 = Color(0xFFD97706) // Darker Gold Container
+// Core Obsidian Surfaces
+val Obsidian = Color(0xFF09090B)
+val ObsidianElevated = Color(0xFF0F0F12)
+val ObsidianCard = Color(0xFF141418)
+val ObsidianBorder = Color(0xFF232329)
+val ObsidianMuted = Color(0xFF2E2E36)
 
-val Blue600 = Color(0xFF2563EB)  // Primary Govt Brand Blue
-val Blue500 = Color(0xFF3B82F6)  // Vibrant Blue
-val Blue400 = Color(0xFF60A5FA)  // Soft Blue
-val Blue900 = Color(0xFF1E3A8A)  // Dark Blue Container
+// Gen-Z Neon Accents
+val ElectricViolet = Color(0xFF8B5CF6)
+val ElectricVioletLight = Color(0xFFA78BFA)
+val ElectricVioletDeep = Color(0xFF7C3AED)
+val CyberCyan = Color(0xFF06B6D4)
+val CyberCyanLight = Color(0xFF22D3EE)
+val CyberCyanDeep = Color(0xFF0891B2)
+val NeonLime = Color(0xFFA3E635)
+val NeonLimeLight = Color(0xFFBEF264)
+val NeonLimeDeep = Color(0xFF84CC16)
+val HotPink = Color(0xFFF472B6)
 
-val Emerald500 = Color(0xFF10B981) // Success / AIR Badges
-val Emerald400 = Color(0xFF34D399) // Soft Green
-val Rose500 = Color(0xFFF43F5E)    // High Priority / Alert
-val Rose400 = Color(0xFFFB7185)    // Soft Red
-val Purple500 = Color(0xFF8B5CF6)  // Flashcard AI Badge
-val Purple400 = Color(0xFFA78BFA)  // Soft Purple
+// Text & neutral scale
+val TextPrimary = Color(0xFFFAFAFA)
+val TextSecondary = Color(0xFFA1A1AA)
+val TextMuted = Color(0xFF71717A)
+val TextFaint = Color(0xFF52525B)
 
-// Backward compatibility aliases for components
-val PrimaryBlue = Blue600
-val PrimaryBlueDark = Blue900
-val AccentGold = Amber500
-val SurfaceDark = Slate950
-val CardDark = Slate900
-val Success = Emerald500
-val Warning = Amber500
+// Backward-compatible aliases so every existing screen adopts the new theme
+val Slate950 = Obsidian
+val Slate900 = ObsidianCard
+val Slate800 = ObsidianBorder
+val Slate700 = Color(0xFF32323C)
+val Slate600 = Color(0xFF3F3F46)
+val Slate500 = Color(0xFF52525B)
+val Slate400 = TextSecondary
+val Slate300 = Color(0xFFD4D4D8)
+val Slate200 = Color(0xFFE4E4E7)
+val Slate100 = TextPrimary
+val Slate50  = Color(0xFFFFFFFF)
+
+val Amber500 = ElectricViolet
+val Amber400 = ElectricVioletLight
+val Amber600 = ElectricVioletDeep
+
+val Blue600 = CyberCyan
+val Blue500 = CyberCyan
+val Blue400 = CyberCyanLight
+val Blue900 = Color(0xFF083344)
+
+val Emerald500 = NeonLime
+val Emerald400 = NeonLimeLight
+val Rose500 = Color(0xFFF43F5E)
+val Rose400 = Color(0xFFFB7185)
+val Purple500 = ElectricViolet
+val Purple400 = ElectricVioletLight
+
+// Legacy semantic aliases
+val PrimaryBlue = ElectricViolet
+val PrimaryBlueDark = ElectricVioletDeep
+val AccentGold = NeonLime
+val SurfaceDark = Obsidian
+val CardDark = ObsidianCard
+val Success = NeonLime
+val Warning = CyberCyan
 val Error = Rose500
 
-private val ScholarlyDarkColorScheme = darkColorScheme(
-    primary = Amber500,
-    onPrimary = Slate950,
-    primaryContainer = Amber600,
+private val GenZDarkColorScheme = darkColorScheme(
+    primary = ElectricViolet,
+    onPrimary = Color.White,
+    primaryContainer = ElectricVioletDeep,
     onPrimaryContainer = Color.White,
-    secondary = Blue500,
-    onSecondary = Color.White,
-    secondaryContainer = Blue900,
-    onSecondaryContainer = Slate100,
-    tertiary = Emerald500,
-    background = Slate950,
-    onBackground = Slate100,
-    surface = Slate900,
-    onSurface = Slate100,
-    surfaceVariant = Slate800,
-    onSurfaceVariant = Slate400,
-    outline = Slate700,
+    secondary = CyberCyan,
+    onSecondary = Obsidian,
+    secondaryContainer = CyberCyanDeep,
+    onSecondaryContainer = Color.White,
+    tertiary = NeonLime,
+    onTertiary = Obsidian,
+    tertiaryContainer = NeonLimeDeep,
+    onTertiaryContainer = Obsidian,
+    background = Obsidian,
+    onBackground = TextPrimary,
+    surface = ObsidianCard,
+    onSurface = TextPrimary,
+    surfaceVariant = ObsidianBorder,
+    onSurfaceVariant = TextSecondary,
+    outline = ObsidianBorder,
     error = Rose500,
     onError = Color.White
 )
 
-private val ScholarlyLightColorScheme = lightColorScheme(
-    primary = Blue600,
+private val GenZLightColorScheme = lightColorScheme(
+    primary = ElectricVioletDeep,
     onPrimary = Color.White,
-    primaryContainer = Amber500,
-    onPrimaryContainer = Slate950,
-    secondary = Amber600,
+    primaryContainer = ElectricVioletLight,
+    onPrimaryContainer = Obsidian,
+    secondary = CyberCyanDeep,
     onSecondary = Color.White,
-    background = Color(0xFFF8FAFC),
-    onBackground = Color(0xFF0F172A),
+    tertiary = NeonLimeDeep,
+    onTertiary = Obsidian,
+    background = Color(0xFFFAFAFC),
+    onBackground = Obsidian,
     surface = Color.White,
-    onSurface = Color(0xFF0F172A),
-    surfaceVariant = Color(0xFFF1F5F9),
+    onSurface = Obsidian,
+    surfaceVariant = Color(0xFFF1F1F5),
     onSurfaceVariant = Slate600,
-    outline = Color(0xFFCBD5E1),
+    outline = Color(0xFFD4D4D8),
     error = Rose500,
     onError = Color.White
 )
 
 @Composable
 fun ParikshaTheme(
-    darkTheme: Boolean = true, // Default to deep scholarly dark mode
+    darkTheme: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) ScholarlyDarkColorScheme else ScholarlyLightColorScheme
-
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = if (darkTheme) GenZDarkColorScheme else GenZLightColorScheme,
         typography = Typography(),
         content = content
     )
