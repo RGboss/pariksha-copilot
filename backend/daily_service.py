@@ -198,7 +198,11 @@ def _extract_json_object(text: str) -> Optional[Dict[str, Any]]:
 
 def _ai_plan_providers() -> List[Dict[str, str]]:
     providers: List[Dict[str, str]] = []
-    gemini_key = (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()
+    try:
+        from backend.chroma_rag import get_effective_api_key
+        gemini_key = get_effective_api_key()
+    except Exception:
+        gemini_key = (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()
     if gemini_key and gemini_key not in {"your_gemini_api_key_here", "changeme"}:
         providers.append({
             "name": "gemini",

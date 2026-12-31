@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getGeminiApiHeaders } from '../apiHeaders';
 import { 
   FileQuestion, 
   Clock, 
@@ -39,7 +40,7 @@ export default function MockExamSimulator({ documents, token, targetExam }) {
     setLoading(true);
     try {
       const res = await fetch('/api/quiz', {
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: { 'Authorization': `Bearer ${token}`, ...getGeminiApiHeaders() }
       });
       const data = await res.json();
       setQuizzes(data.quizzes || []);
@@ -95,7 +96,8 @@ export default function MockExamSimulator({ documents, token, targetExam }) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          'Authorization': `Bearer ${token}`,
+          ...getGeminiApiHeaders()
         },
         body: JSON.stringify({
           answers: selectedAnswers,
@@ -122,7 +124,8 @@ export default function MockExamSimulator({ documents, token, targetExam }) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          'Authorization': `Bearer ${token}`,
+          ...getGeminiApiHeaders()
         },
         body: JSON.stringify({
           document_id: selectedDocId || null,

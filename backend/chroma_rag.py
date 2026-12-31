@@ -6,6 +6,8 @@ import os
 import re
 import time
 import math
+from contextvars import ContextVar
+from threading import Lock
 import json
 import random
 import hashlib
@@ -33,6 +35,31 @@ def compute_file_hash(file_path: str) -> str:
             hasher.update(chunk)
     return hasher.hexdigest()
 
+_request_api_key: ContextVar[Optional[str]] = ContextVar("request_gemini_api_key", default=None)
+
+
+def set_request_api_key(api_key: Optional[str]):
+    """Sets a per-request Gemini API key (e.g. from X-Gemini-Api-Key header)."""
+    cleaned = (api_key or "").strip() or None
+    return _request_api_key.set(cleaned)
+
+
+def reset_request_api_key(token) -> None:
+    _request_api_key.reset(token)
+
+
+def get_request_api_key() -> Optional[str]:
+    return _request_api_key.get()
+
+
+def get_effective_api_key() -> str:
+    """Returns the effective Gemini API key: request/BYOK key first, then server env key."""
+    request_key = (get_request_api_key() or "").strip()
+    if request_key:
+        return request_key
+    return (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()
+
+
 class ChromaRAGService:
     def __init__(self):
         self.chroma_client = chromadb.PersistentClient(
@@ -54,11 +81,13 @@ class ChromaRAGService:
         ]
         self.active_chat_model = self.candidate_models[0]
         self.embedding_api_available = True
+        self._client_cache: Dict[str, Any] = {}
+        self._client_lock = Lock()
         self._load_client()
 
     def _load_client(self):
-        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-        if api_key:
+        api_key = (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()
+        if api_key and api_key != "YOUR_GEMINI_API_KEY_HERE":
             try:
                 self.genai_client = genai.Client(api_key=api_key)
                 self.embedding_api_available = True
@@ -69,9 +98,36 @@ class ChromaRAGService:
         else:
             self.genai_client = None
             self.embedding_api_available = False
+        if hasattr(self, "_client_cache"):
+            with self._client_lock:
+                self._client_cache.clear()
+
+    def _get_client_for_key(self, api_key: str):
+        with self._client_lock:
+            cached = self._client_cache.get(api_key)
+        if cached is not None:
+            return cached
+        try:
+            client = genai.Client(api_key=api_key)
+        except Exception as e:
+            print(f"[RAG] Warning: per-request genai.Client init failed: {e}")
+            return None
+        with self._client_lock:
+            self._client_cache[api_key] = client
+        return client
+
+    def get_client(self):
+        """Returns a Gemini client for the effective request/server API key."""
+        effective_key = get_effective_api_key()
+        if not effective_key or effective_key == "YOUR_GEMINI_API_KEY_HERE":
+            return None
+        server_key = (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()
+        if effective_key == server_key and self.genai_client is not None:
+            return self.genai_client
+        return self._get_client_for_key(effective_key)
 
     def is_configured(self) -> bool:
-        return self.genai_client is not None
+        return self.get_client() is not None
 
     def get_supported_models(self) -> List[Dict[str, Any]]:
         """Returns catalog of supported AI models with token efficiency info."""
@@ -174,9 +230,10 @@ class ChromaRAGService:
         """
         Generates 768-dim float embedding using text-embedding-004 with fallback and circuit breaker.
         """
-        if self.genai_client and self.embedding_api_available:
+        client = self.get_client()
+        if client and self.embedding_api_available:
             try:
-                res = self.genai_client.models.embed_content(
+                res = client.models.embed_content(
                     model=self.embedding_model,
                     contents=text[:2000]
                 )
@@ -201,21 +258,22 @@ class ChromaRAGService:
         if not texts:
             return []
 
-        if not self.genai_client or not self.embedding_api_available:
+        client = self.get_client()
+        if not client or not self.embedding_api_available:
             return [self._compute_pseudo_vector(t) for t in texts]
 
         results = []
         batch_size = 50
         for i in range(0, len(texts), batch_size):
             batch = texts[i:i + batch_size]
-            if not self.embedding_api_available or not self.genai_client:
+            if not self.embedding_api_available or not client:
                 for t in batch:
                     results.append(self._compute_pseudo_vector(t))
                 continue
 
             trimmed = [t[:2000] for t in batch]
             try:
-                res = self.genai_client.models.embed_content(
+                res = client.models.embed_content(
                     model=self.embedding_model,
                     contents=trimmed
                 )
@@ -515,7 +573,8 @@ class ChromaRAGService:
         if not sample_text:
             return f"Document '{filename}' uploaded under category '{category}'. Contains technical study material."
 
-        if not self.is_configured() or model == "offline-curriculum":
+        client = self.get_client()
+        if not client or model == "offline-curriculum":
             toc = extracted.get("toc", [])
             toc_bullets = "\n".join([f"- {item['title']} (Page {item['page']})" for item in toc[:4]])
             return (
@@ -537,7 +596,7 @@ class ChromaRAGService:
         )
 
         def _do_summary(model_name: str) -> str:
-            response = self.genai_client.models.generate_content(
+            response = client.models.generate_content(
                 model=model_name,
                 contents=prompt
             )
@@ -619,7 +678,8 @@ class ChromaRAGService:
         context_text = "\n\n---\n\n".join(context_blocks)
 
         # Offline / Zero-Token Mode Handling
-        if model == "offline-curriculum" or not self.is_configured():
+        client = self.get_client()
+        if model == "offline-curriculum" or not client:
             if not context_blocks:
                 return {
                     "answer": f"I could not locate specific matches for '{query}' in your uploaded documents. Please check your book search or ask a syllabus question.",
@@ -655,7 +715,7 @@ class ChromaRAGService:
         p_tokens_est = max(1, int(len(prompt.split()) * 1.3))
 
         def _do_chat(model_name: str) -> Tuple[str, Dict[str, Any]]:
-            response = self.genai_client.models.generate_content(
+            response = client.models.generate_content(
                 model=model_name,
                 contents=prompt
             )
@@ -706,7 +766,8 @@ class ChromaRAGService:
         General Mode: Exam mentor answering syllabus, current affairs, doubts, and strategy.
         Supports dynamic model selection and token usage tracking.
         """
-        if model == "offline-curriculum" or not self.is_configured():
+        client = self.get_client()
+        if model == "offline-curriculum" or not client:
             return {
                 "answer": (
                     f"**Faculty Mentor Insights on '{query}':**\n\n"
@@ -731,7 +792,7 @@ class ChromaRAGService:
         p_tokens_est = max(1, int(len(prompt.split()) * 1.3))
 
         def _do_mentor(model_name: str) -> Tuple[str, Dict[str, Any]]:
-            response = self.genai_client.models.generate_content(
+            response = client.models.generate_content(
                 model=model_name,
                 contents=prompt
             )
@@ -840,7 +901,8 @@ class ChromaRAGService:
         """
         Generates structured, actionable study strategy using Gemini with fallback.
         """
-        if model == "offline-curriculum" or not self.is_configured():
+        client = self.get_client()
+        if model == "offline-curriculum" or not client:
             return self._build_rich_strategy_blueprint(
                 exam_name=exam_name,
                 daily_hours=daily_hours,
@@ -865,7 +927,7 @@ class ChromaRAGService:
         chosen_model = model or self.active_chat_model
 
         def _do_strategy(model_name: str) -> str:
-            response = self.genai_client.models.generate_content(
+            response = client.models.generate_content(
                 model=model_name,
                 contents=prompt
             )

@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from typing import List, Dict, Any, Optional
 
 from backend.db_models import SessionLocal, Flashcard, Document as DocModel
-from backend.chroma_rag import rag_service
+from backend.chroma_rag import rag_service, get_effective_api_key
 
 LEITNER_INTERVALS = {
     0: timedelta(days=1),     # Box 0: Daily review
@@ -56,11 +56,10 @@ def generate_flashcards_from_doc(
         cards_data = []
 
         # Try Google Gemini if configured
-        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-        if api_key and api_key != "YOUR_GEMINI_API_KEY_HERE":
+        api_key = get_effective_api_key()
+        client = rag_service.get_client()
+        if api_key and client and api_key != "YOUR_GEMINI_API_KEY_HERE":
             try:
-                from google import genai
-                client = genai.Client(api_key=api_key)
                 prompt = f"""You are an elite exam preparation mentor. Generate exactly {count} high-yield revision flashcards for competitive exam aspirants based on the following text:
                 
 SOURCE TEXT:

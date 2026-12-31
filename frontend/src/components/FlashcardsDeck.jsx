@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getGeminiApiHeaders } from '../apiHeaders';
 import { 
   Sparkles, 
   RotateCcw, 
@@ -29,7 +30,7 @@ export default function FlashcardsDeck({ documents, token }) {
     setLoading(true);
     try {
       const res = await fetch('/api/flashcards', {
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: { 'Authorization': `Bearer ${token}`, ...getGeminiApiHeaders() }
       });
       const data = await res.json();
       setCards(data.flashcards || []);
@@ -54,7 +55,8 @@ export default function FlashcardsDeck({ documents, token }) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          'Authorization': `Bearer ${token}`,
+          ...getGeminiApiHeaders()
         },
         body: JSON.stringify({
           document_id: selectedDocId || null,
@@ -82,7 +84,8 @@ export default function FlashcardsDeck({ documents, token }) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          'Authorization': `Bearer ${token}`,
+          ...getGeminiApiHeaders()
         },
         body: JSON.stringify({ rating })
       });
@@ -108,7 +111,7 @@ export default function FlashcardsDeck({ documents, token }) {
   const handleExport = async () => {
     try {
       const res = await fetch('/api/flashcards/export', {
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: { 'Authorization': `Bearer ${token}`, ...getGeminiApiHeaders() }
       });
       const data = await res.json();
       const blob = new Blob([data.markdown], { type: 'text/markdown;charset=utf-8;' });
