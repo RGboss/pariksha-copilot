@@ -71,7 +71,8 @@ fun ChatScreen(
                                 shape = RoundedCornerShape(4.dp)
                             ) {
                                 Text(
-                                    uiState.targetExam.take(14) + if (uiState.targetExam.length > 14) "…" else "",
+                                    if (uiState.selectedExams.size > 1) "${uiState.selectedExams.size} EXAMS"
+                                    else uiState.targetExam.take(14) + if (uiState.targetExam.length > 14) "…" else "",
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         color = Amber400,
@@ -206,7 +207,7 @@ fun ChatScreen(
                 if (uiState.messages.isEmpty() && uiState.streamingText.isEmpty()) {
                     item {
                         ScholarlyWelcomeCard(
-                            targetExam = uiState.targetExam,
+                            targetExam = uiState.targetExamLabel,
                             onSuggestionClick = { suggestion ->
                                 onSendMessage(suggestion)
                             }

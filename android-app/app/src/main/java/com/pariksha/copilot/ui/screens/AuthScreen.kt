@@ -24,7 +24,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.pariksha.copilot.data.EXAM_OPTIONS
+import com.pariksha.copilot.data.DEFAULT_SELECTED_EXAMS
+import com.pariksha.copilot.ui.components.ExamMultiSelectChips
 import com.pariksha.copilot.ui.theme.*
 
 enum class AuthTab { SIGN_IN, SIGN_UP }
@@ -35,7 +36,7 @@ fun AuthScreen(
     isLoading: Boolean,
     errorMessage: String?,
     onLogin: (email: String, pass: String) -> Unit,
-    onSignup: (name: String, email: String, exam: String, pass: String) -> Unit,
+    onSignup: (name: String, email: String, exams: List<String>, pass: String) -> Unit,
     onDemoLogin: () -> Unit,
     onDismissError: () -> Unit
 ) {
@@ -49,7 +50,7 @@ fun AuthScreen(
     // Sign Up State
     var signupName by remember { mutableStateOf("") }
     var signupEmail by remember { mutableStateOf("") }
-    var signupExam by remember { mutableStateOf("SEBI Grade A (IT Stream)") }
+    var signupExams by remember { mutableStateOf(DEFAULT_SELECTED_EXAMS) }
     var signupPassword by remember { mutableStateOf("") }
     var showSignupPassword by remember { mutableStateOf(false) }
     var showExamPicker by remember { mutableStateOf(false) }
@@ -321,7 +322,7 @@ fun AuthScreen(
                                 )
                             )
 
-                            // Target Exam Selector Card
+                            // Target Exams Multi-Select Card
                             OutlinedCard(
                                 onClick = { showExamPicker = true },
                                 modifier = Modifier.fillMaxWidth(),
@@ -336,12 +337,22 @@ fun AuthScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                         Icon(Icons.Default.Flag, "Target", tint = Amber400, modifier = Modifier.size(20.dp))
                                         Spacer(Modifier.width(10.dp))
                                         Column {
-                                            Text("Target Examination", style = MaterialTheme.typography.labelSmall, color = Slate400)
-                                            Text(signupExam, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Slate100)
+                                            Text(
+                                                "Target Examinations (${signupExams.size} selected)",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Slate400
+                                            )
+                                            Text(
+                                                signupExams.joinToString(", "),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Slate100,
+                                                maxLines = 2
+                                            )
                                         }
                                     }
                                     Icon(Icons.Default.ArrowDropDown, "Choose", tint = Slate400)
@@ -377,7 +388,7 @@ fun AuthScreen(
                             )
 
                             Button(
-                                onClick = { onSignup(signupName, signupEmail, signupExam, signupPassword) },
+                                onClick = { onSignup(signupName, signupEmail, signupExams, signupPassword) },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp),
@@ -414,56 +425,45 @@ fun AuthScreen(
         }
     }
 
-    // Exam Picker Dialog
+    // Multi-Exam Picker Dialog
     if (showExamPicker) {
         AlertDialog(
             onDismissRequest = { showExamPicker = false },
-            title = { Text("Select Target Examination", fontWeight = FontWeight.Bold, color = Slate100) },
+            title = { Text("Select Target Examinations", fontWeight = FontWeight.Bold, color = Slate100) },
             containerColor = Slate900,
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    EXAM_OPTIONS.forEach { exam ->
-                        val selected = exam == signupExam
-                        Surface(
-                            onClick = {
-                                signupExam = exam
-                                showExamPicker = false
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = if (selected) Amber500.copy(alpha = 0.2f) else Slate950,
-                            shape = RoundedCornerShape(10.dp),
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                if (selected) Amber500 else Slate800
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RadioButton(
-                                    selected = selected,
-                                    onClick = null,
-                                    colors = RadioButtonDefaults.colors(selectedColor = Amber500)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = exam,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (selected) Amber400 else Slate100
-                                )
+                    Text(
+                        "Tap to toggle multiple exams. At least 1 exam must stay selected.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Slate400
+                    )
+                    ExamMultiSelectChips(
+                        selectedExams = signupExams,
+                        onToggleExam = { exam ->
+                            val isSelected = exam in signupExams
+                            if (isSelected) {
+                                if (signupExams.size > 1) signupExams = signupExams - exam
+                            } else {
+                                signupExams = signupExams + exam
                             }
-                        }
-                    }
+                        },
+                        compact = true
+                    )
+                    Text(
+                        "${signupExams.size} exam${if (signupExams.size == 1) "" else "s"} selected: ${signupExams.joinToString(", ")}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Amber400,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             },
             confirmButton = {
                 TextButton(onClick = { showExamPicker = false }) {
-                    Text("Close", color = Amber400)
+                    Text("Done", color = Amber400)
                 }
             }
         )

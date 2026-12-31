@@ -56,7 +56,7 @@ fun QuizScreen(
             uiState.activeQuiz == null -> {
                 QuizLibraryView(
                     quizzes = uiState.quizzes,
-                    targetExam = uiState.targetExam,
+                    targetExam = uiState.targetExamLabel,
                     onStartQuiz = onStartQuiz
                 )
             }

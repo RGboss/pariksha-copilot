@@ -143,7 +143,7 @@ fun ParikshaApp(
                     onSaveServerUrl = viewModel::saveServerUrl,
                     onSelectModel = viewModel::saveSelectedModel,
                     onSaveUserName = viewModel::saveUserName,
-                    onSaveTargetExam = viewModel::saveTargetExam,
+                    onToggleExam = viewModel::toggleSelectedExam,
                     onLogout = viewModel::logout
                 )
             }

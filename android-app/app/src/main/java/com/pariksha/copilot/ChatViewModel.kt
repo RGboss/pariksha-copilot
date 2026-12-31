@@ -12,7 +12,7 @@ data class AppUiState(
     val isLoggedIn: Boolean = false,
     val userName: String = "",
     val userEmail: String = "",
-    val targetExam: String = "SEBI Grade A (IT Stream)",
+    val selectedExams: List<String> = DEFAULT_SELECTED_EXAMS,
     val streakDays: Int = 7,
     val dailyHours: Int = 5,
     val apiKey: String = "",
@@ -39,7 +39,13 @@ data class AppUiState(
     val dailyPlanSessions: List<DailyPlanSession> = DEFAULT_DAILY_PLAN,
     val examNewsFeed: List<ExamNewsItem> = DEFAULT_EXAM_NEWS,
     val examDeadlines: List<ExamDeadlineItem> = DEFAULT_EXAM_DEADLINES
-)
+) {
+    val targetExam: String
+        get() = selectedExams.firstOrNull() ?: DEFAULT_SELECTED_EXAMS.first()
+
+    val targetExamLabel: String
+        get() = selectedExams.joinToString(", ").ifBlank { DEFAULT_SELECTED_EXAMS.first() }
+}
 
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -49,6 +55,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
+    private var examsInitialized = false
+
     init {
         // Collect persistent settings
         viewModelScope.launch {
@@ -56,10 +64,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 settingsRepo.isLoggedIn,
                 settingsRepo.userName,
                 settingsRepo.userEmail,
-                settingsRepo.targetExam,
+                settingsRepo.selectedExams,
                 settingsRepo.apiKey
-            ) { loggedIn, name, email, exam, key ->
-                listOf(loggedIn, name, email, exam, key)
+            ) { loggedIn, name, email, exams, key ->
+                listOf(loggedIn, name, email, exams, key)
             }
 
             val studyFlow = combine(
@@ -71,26 +79,46 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             authFlow.combine(studyFlow) { auth, study ->
-                _uiState.value.copy(
+                Triple(auth, study, _uiState.value)
+            }.collect { (auth, study, current) ->
+                val selectedExams = auth[3] as List<String>
+                val apiKey = auth[4] as String
+                var newState = current.copy(
                     isLoggedIn = auth[0] as Boolean,
                     userName = auth[1] as String,
                     userEmail = auth[2] as String,
-                    targetExam = auth[3] as String,
-                    apiKey = auth[4] as String,
-                    isApiKeyConfigured = (auth[4] as String).isNotBlank(),
+                    selectedExams = selectedExams,
+                    apiKey = apiKey,
+                    isApiKeyConfigured = apiKey.isNotBlank(),
                     selectedModel = study.first,
                     streakDays = study.second,
                     dailyHours = study.third
                 )
-            }.collect { newState ->
+                if (!examsInitialized || selectedExams != current.selectedExams) {
+                    newState = applySelectedExams(newState, selectedExams)
+                    examsInitialized = true
+                }
                 _uiState.value = newState
-                if (newState.apiKey.isNotBlank()) {
+                if (apiKey.isNotBlank()) {
                     try {
-                        chatService.initializeChat(newState.apiKey, newState.selectedModel, newState.targetExam)
+                        chatService.initializeChat(apiKey, newState.selectedModel, newState.targetExamLabel)
                     } catch (_: Exception) {}
                 }
             }
         }
+    }
+
+    private fun applySelectedExams(state: AppUiState, exams: Collection<String>): AppUiState {
+        val sanitized = sanitizeExamSelection(exams)
+        val previousCompletion = state.dailyPlanSessions.associate { it.id to it.isCompleted }
+        val plan = buildDailyPlanForExams(sanitized).map { session ->
+            session.copy(isCompleted = previousCompletion[session.id] ?: session.isCompleted)
+        }
+        return state.copy(
+            selectedExams = sanitized,
+            dailyPlanSessions = plan,
+            examNewsFeed = buildExamNewsFeedForExams(sanitized)
+        )
     }
 
     // ==========================================
@@ -111,16 +139,21 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             settingsRepo.saveAuthSession(
                 name = if (_uiState.value.userName.isNotBlank()) _uiState.value.userName else derivedName,
                 email = email.trim(),
-                exam = _uiState.value.targetExam,
+                exams = _uiState.value.selectedExams,
                 token = token
             )
             _uiState.value = _uiState.value.copy(isAuthLoading = false, authError = null)
         }
     }
 
-    fun signup(name: String, email: String, exam: String, pass: String) {
+    fun signup(name: String, email: String, exams: List<String>, pass: String) {
         if (name.isBlank() || email.isBlank() || pass.isBlank()) {
             _uiState.value = _uiState.value.copy(authError = "All fields are required")
+            return
+        }
+        val sanitizedExams = sanitizeExamSelection(exams)
+        if (exams.isEmpty()) {
+            _uiState.value = _uiState.value.copy(authError = "Select at least one target exam")
             return
         }
         if (pass.length < 6) {
@@ -132,7 +165,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             kotlinx.coroutines.delay(600)
             val token = "jwt_token_" + System.currentTimeMillis()
-            settingsRepo.saveAuthSession(name.trim(), email.trim(), exam, token)
+            settingsRepo.saveAuthSession(name.trim(), email.trim(), sanitizedExams, token)
             _uiState.value = _uiState.value.copy(isAuthLoading = false, authError = null)
         }
     }
@@ -144,7 +177,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             settingsRepo.saveAuthSession(
                 name = "Aspirant Rahul",
                 email = "rahul@aspirant.gov.in",
-                exam = "SEBI Grade A (IT Stream)",
+                exams = DEFAULT_SELECTED_EXAMS,
                 token = "demo_jwt_token_aspirant_rahul"
             )
             _uiState.value = _uiState.value.copy(isAuthLoading = false, authError = null)
@@ -226,7 +259,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
         val deadline = ExamDeadlineItem(
             id = "deadline-" + System.currentTimeMillis(),
-            examName = examName.ifBlank { _uiState.value.targetExam },
+            examName = examName.ifBlank { _uiState.value.targetExamLabel },
             title = title.trim(),
             dateLabel = if (safeDays == 0) "Today" else "In $safeDays days",
             daysLeft = safeDays,
@@ -395,15 +428,36 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             settingsRepo.saveSelectedModel(model)
             val state = _uiState.value
             if (state.apiKey.isNotBlank()) {
-                chatService.initializeChat(state.apiKey, model, state.targetExam)
+                chatService.initializeChat(state.apiKey, model, state.targetExamLabel)
             }
         }
     }
 
     fun saveTargetExam(exam: String) {
+        saveSelectedExams(listOf(exam))
+    }
+
+    fun saveSelectedExams(exams: List<String>) {
+        val sanitized = sanitizeExamSelection(exams)
+        _uiState.value = applySelectedExams(_uiState.value, sanitized)
         viewModelScope.launch {
-            settingsRepo.saveTargetExam(exam)
-            chatService.resetChat(exam)
+            settingsRepo.saveSelectedExams(sanitized)
+            chatService.resetChat(examSelectionLabel(sanitized))
+        }
+    }
+
+    fun toggleSelectedExam(exam: String) {
+        val current = _uiState.value.selectedExams
+        val updated = if (exam in current) {
+            if (current.size <= 1) return
+            sanitizeExamSelection(current - exam)
+        } else {
+            sanitizeExamSelection(current + exam)
+        }
+        _uiState.value = applySelectedExams(_uiState.value, updated)
+        viewModelScope.launch {
+            settingsRepo.saveSelectedExams(updated)
+            chatService.resetChat(examSelectionLabel(updated))
         }
     }
 
@@ -434,7 +488,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
             viewModelScope.launch {
                 kotlinx.coroutines.delay(400) // Brief natural pause
-                val offlineReply = generateOfflineFallback(text, state.targetExam)
+                val offlineReply = generateOfflineFallback(text, state.targetExamLabel)
                 val modelMessage = ChatMessage(role = "model", content = offlineReply)
                 _uiState.value = _uiState.value.copy(
                     messages = _uiState.value.messages + modelMessage,
@@ -470,7 +524,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 )
             } catch (e: Exception) {
                 // If API fails (quota or network), gracefully fall back to curated syllabus knowledge
-                val offlineReply = generateOfflineFallback(text, state.targetExam)
+                val offlineReply = generateOfflineFallback(text, state.targetExamLabel)
                 val fallbackMessage = ChatMessage(
                     role = "model",
                     content = offlineReply + "\n\n*(Cloud API notice: ${e.message?.take(80) ?: "Offline fallback active"} - showing syllabus cache)*"
@@ -554,7 +608,7 @@ To excel in this domain:
 
     fun clearChat() {
         _uiState.value = _uiState.value.copy(messages = emptyList(), streamingText = "")
-        chatService.resetChat(_uiState.value.targetExam)
+        chatService.resetChat(_uiState.value.targetExamLabel)
     }
 
     fun clearError() {

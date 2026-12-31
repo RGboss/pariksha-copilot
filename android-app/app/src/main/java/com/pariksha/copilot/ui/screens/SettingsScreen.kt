@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pariksha.copilot.AppUiState
 import com.pariksha.copilot.data.AVAILABLE_MODELS
-import com.pariksha.copilot.data.EXAM_OPTIONS
+import com.pariksha.copilot.ui.components.ExamMultiSelectChips
 import com.pariksha.copilot.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -37,7 +37,7 @@ fun SettingsScreen(
     onSaveServerUrl: (String) -> Unit,
     onSelectModel: (String) -> Unit,
     onSaveUserName: (String) -> Unit,
-    onSaveTargetExam: (String) -> Unit,
+    onToggleExam: (String) -> Unit,
     onLogout: () -> Unit
 ) {
     var apiKeyInput by remember(uiState.apiKey) { mutableStateOf(uiState.apiKey) }
@@ -138,7 +138,9 @@ fun SettingsScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        uiState.targetExam,
+                                        if (uiState.selectedExams.size > 1)
+                                            "${uiState.selectedExams.size} exams • ${uiState.targetExam}"
+                                        else uiState.targetExam,
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             color = Amber400,
                                             fontWeight = FontWeight.SemiBold
@@ -376,13 +378,14 @@ fun SettingsScreen(
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Target Exam Syllabus",
+                            "Target Exams (Multi-Select)",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, color = Color.White)
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            uiState.targetExam,
-                            style = MaterialTheme.typography.bodySmall.copy(color = Slate300)
+                            uiState.selectedExams.joinToString(", "),
+                            style = MaterialTheme.typography.bodySmall.copy(color = Slate300),
+                            maxLines = 3
                         )
                     }
 
@@ -554,69 +557,43 @@ fun SettingsScreen(
         )
     }
 
-    // Exam Picker Dialog
+    // Multi-Exam Picker Dialog
     if (showExamDialog) {
         AlertDialog(
             onDismissRequest = { showExamDialog = false },
             containerColor = Slate900,
             title = {
                 Text(
-                    "Choose Target Exam",
+                    "Choose Target Exams",
                     style = MaterialTheme.typography.titleMedium.copy(color = Color.White, fontWeight = FontWeight.Bold)
                 )
             },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    EXAM_OPTIONS.forEach { exam ->
-                        val isSelected = exam == uiState.targetExam
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onSaveTargetExam(exam)
-                                    showExamDialog = false
-                                },
-                            shape = RoundedCornerShape(8.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (isSelected) Slate800 else Slate950
-                            ),
-                            border = if (isSelected) CardDefaults.outlinedCardBorder().copy(
-                                brush = androidx.compose.ui.graphics.SolidColor(Amber500)
-                            ) else null
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RadioButton(
-                                    selected = isSelected,
-                                    onClick = {
-                                        onSaveTargetExam(exam)
-                                        showExamDialog = false
-                                    },
-                                    colors = RadioButtonDefaults.colors(selectedColor = Amber500)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    exam,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                )
-                            }
-                        }
-                    }
+                    Text(
+                        "Tap chips to toggle multiple exams. At least 1 exam must stay selected.",
+                        style = MaterialTheme.typography.bodySmall.copy(color = Slate400)
+                    )
+                    ExamMultiSelectChips(
+                        selectedExams = uiState.selectedExams,
+                        onToggleExam = onToggleExam,
+                        compact = true
+                    )
+                    Text(
+                        "${uiState.selectedExams.size} selected: ${uiState.selectedExams.joinToString(", ")}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = Amber400,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    )
                 }
             },
             confirmButton = {
                 TextButton(onClick = { showExamDialog = false }) {
-                    Text("Close", color = Amber400)
+                    Text("Done", color = Amber400)
                 }
             }
         )

@@ -63,6 +63,7 @@ val EXAM_OPTIONS = listOf(
     "SEBI Grade A (IT Stream)",
     "SBI SCO (Deputy Manager IT)",
     "IBPS SO (IT Officer Scale-I)",
+    "IBPS PO (Probationary Officer)",
     "RBI Grade B (General/DEPR)",
     "UPSC CSE 2027 (IAS/IPS)",
     "SSC CGL (Tier 1 & 2)",
@@ -71,6 +72,284 @@ val EXAM_OPTIONS = listOf(
     "NABARD Grade A Officer",
     "Custom / State PSC"
 )
+
+val DEFAULT_SELECTED_EXAMS = listOf("SEBI Grade A (IT Stream)")
+
+data class ExamProfile(
+    val exam: String,
+    val tag: String,
+    val subject: String,
+    val topic: String,
+    val sessionTitle: String,
+    val materialTitle: String,
+    val materialSummary: String,
+    val materialUrl: String,
+    val newsTitle: String,
+    val newsSummary: String,
+    val newsUrl: String,
+    val paperTitle: String,
+    val paperSummary: String,
+    val paperUrl: String
+)
+
+val EXAM_PROFILES: Map<String, ExamProfile> = listOf(
+    ExamProfile(
+        exam = "SEBI Grade A (IT Stream)",
+        tag = "SEBI Grade A",
+        subject = "Securities Law & IT",
+        topic = "SEBI Act, PIT Regulations & DBMS Normalization",
+        sessionTitle = "SEBI Grade A: IT Professional Knowledge + Securities Law",
+        materialTitle = "SEBI Grade A IT Stream: Securities Law & DBMS Revision Sheet",
+        materialSummary = "SEBI Act 1992, PIT Regulations 2015, ICDR norms, DBMS normalization and networking essentials in one sheet.",
+        materialUrl = "https://www.sebi.gov.in/careers.html",
+        newsTitle = "SEBI Grade A 2026: Phase I & Phase II IT Stream Pattern Out",
+        newsSummary = "Objective Phase I plus descriptive Phase II with IT professional knowledge. Focus on securities law, DBMS, networks and financial awareness.",
+        newsUrl = "https://www.sebi.gov.in/careers.html",
+        paperTitle = "SEBI Grade A IT Stream Previous Year Paper & Answer Key",
+        paperSummary = "Memory-based Phase I and Phase II IT questions covering DBMS, networking, security and SEBI regulations.",
+        paperUrl = "https://www.sebi.gov.in/careers.html"
+    ),
+    ExamProfile(
+        exam = "SBI SCO (Deputy Manager IT)",
+        tag = "SBI SCO",
+        subject = "Banking Tech & System Design",
+        topic = "Core Banking Systems, DBMS, Networking & Information Security",
+        sessionTitle = "SBI SCO: Banking Technology & System Design Sprint",
+        materialTitle = "SBI SCO IT: Core Banking, Networking & Security Notes",
+        materialSummary = "Core banking architecture, DBMS transactions, network security, SSL/TLS and banking IT regulations.",
+        materialUrl = "https://sbi.co.in/web/careers",
+        newsTitle = "SBI SCO Deputy Manager IT: Exam Pattern & Syllabus Update",
+        newsSummary = "Covers professional knowledge in IT, banking awareness and system design along with interview preparation.",
+        newsUrl = "https://sbi.co.in/web/careers",
+        paperTitle = "SBI SCO IT Officer Previous Year Paper",
+        paperSummary = "Previous year professional knowledge questions on DBMS, OS, networking, software engineering and banking tech.",
+        paperUrl = "https://sbi.co.in/web/careers"
+    ),
+    ExamProfile(
+        exam = "IBPS SO (IT Officer Scale-I)",
+        tag = "IBPS SO",
+        subject = "IT Professional Knowledge",
+        topic = "DBMS, Operating Systems, Networks & Web Technologies",
+        sessionTitle = "IBPS SO IT Officer: Professional Knowledge Drill",
+        materialTitle = "IBPS SO IT Officer Professional Knowledge Capsule",
+        materialSummary = "DBMS, OS, computer networks, software engineering, data structures and web technologies quick revision.",
+        materialUrl = "https://www.ibps.in/",
+        newsTitle = "IBPS SO IT Officer Scale-I: Prelims & Mains Exam Update",
+        newsSummary = "Professional knowledge carries high weightage in Mains. Practice IT PYQs and timing under CBT conditions.",
+        newsUrl = "https://www.ibps.in/",
+        paperTitle = "IBPS SO IT Officer Scale-I Professional Knowledge PYQ",
+        paperSummary = "Previous year questions on DBMS, Operating Systems, Networks, Software Engineering and Web Technologies.",
+        paperUrl = "https://www.ibps.in/"
+    ),
+    ExamProfile(
+        exam = "IBPS PO (Probationary Officer)",
+        tag = "IBPS PO",
+        subject = "Quant, Reasoning & Banking Awareness",
+        topic = "Data Interpretation, Puzzles, English & Banking Current Affairs",
+        sessionTitle = "IBPS PO: Quant, Reasoning & Banking Awareness Practice",
+        materialTitle = "IBPS PO Prelims & Mains: Quant, Reasoning Formula Notes",
+        materialSummary = "Shortcut formulas for DI, arithmetic, puzzles and banking awareness capsules for Prelims and Mains.",
+        materialUrl = "https://www.ibps.in/",
+        newsTitle = "IBPS PO 2026: Preliminary Exam Dates & Sectional Strategy",
+        newsSummary = "Focus on high-accuracy attempts in Reasoning and Quant while maintaining sectional cutoffs.",
+        newsUrl = "https://www.ibps.in/",
+        paperTitle = "IBPS PO Previous Year Paper with Solutions",
+        paperSummary = "Memory-based Prelims and Mains papers with detailed solutions for Quant, Reasoning, English and GA.",
+        paperUrl = "https://www.ibps.in/"
+    ),
+    ExamProfile(
+        exam = "RBI Grade B (General/DEPR)",
+        tag = "RBI Grade B",
+        subject = "Economics & Finance",
+        topic = "Monetary Policy, RBI Instruments & Economic Survey",
+        sessionTitle = "RBI Grade B: Economics, Finance & Phase I Practice",
+        materialTitle = "Monetary Policy & RBI Instruments Capsule",
+        materialSummary = "Repo, reverse repo, CRR, SLR, MSF, OMO and the liquidity adjustment facility corridor in crisp bullet points.",
+        materialUrl = "https://www.rbi.org.in/FinancialEducation/Home.aspx",
+        newsTitle = "RBI Grade B 2026: Phase I & Phase II Notification and Pattern",
+        newsSummary = "General Awareness, English, Quant and Reasoning in Phase I; Economics, Finance and Management in Phase II.",
+        newsUrl = "https://www.rbi.org.in/Scripts/BS_Careers.aspx",
+        paperTitle = "RBI Grade B Phase I Previous Year Paper + Answer Key",
+        paperSummary = "Full-length memory-based paper covering General Awareness, English, Quant and Reasoning with detailed solutions.",
+        paperUrl = "https://www.rbi.org.in/Scripts/BS_Careers.aspx"
+    ),
+    ExamProfile(
+        exam = "UPSC CSE 2027 (IAS/IPS)",
+        tag = "UPSC CSE",
+        subject = "Polity, History & Current Affairs",
+        topic = "Polity, Economy, CSAT & Answer Writing Practice",
+        sessionTitle = "UPSC CSE: GS Foundation & Prelims-cum-Mains Revision",
+        materialTitle = "Polity Quick Notes: Fundamental Rights & DPSP Mapping",
+        materialSummary = "Article-wise chart, landmark amendments, writ jurisdiction and directive principles for fast revision.",
+        materialUrl = "https://www.upsc.gov.in/",
+        newsTitle = "UPSC CSE Prelims 2026: CSAT Qualifying Strategy That Works",
+        newsSummary = "Clear CSAT with a 2-minute-per-question cap. Practise comprehension and basic numeracy daily without neglecting GS.",
+        newsUrl = "https://www.upsc.gov.in/",
+        paperTitle = "UPSC CSE Prelims Previous Year Question Papers (GS + CSAT)",
+        paperSummary = "Topic-wise previous year questions with answer keys and elimination techniques for Prelims.",
+        paperUrl = "https://www.upsc.gov.in/"
+    ),
+    ExamProfile(
+        exam = "SSC CGL (Tier 1 & 2)",
+        tag = "SSC CGL",
+        subject = "Quant & Reasoning",
+        topic = "Quantitative Aptitude, Reasoning, English & GK",
+        sessionTitle = "SSC CGL: Tier I Speed & Accuracy Sectional Sprint",
+        materialTitle = "SSC CGL Tier I & II: Quant & Reasoning Shortcut Notes",
+        materialSummary = "High-frequency quant formulas, reasoning patterns, English grammar rules and static GK revision.",
+        materialUrl = "https://ssc.gov.in/",
+        newsTitle = "SSC CGL Tier I Shift-Wise Paper Analysis & Expected Cutoff",
+        newsSummary = "Balance speed and accuracy across the four sections. Attempt easy Quant and Reasoning sets first for maximum score.",
+        newsUrl = "https://ssc.gov.in/",
+        paperTitle = "SSC CGL Tier I Previous Year Papers with Solutions",
+        paperSummary = "Shift-wise memory-based papers with detailed solutions and difficulty analysis.",
+        paperUrl = "https://ssc.gov.in/"
+    ),
+    ExamProfile(
+        exam = "Railways RRB NTPC",
+        tag = "RRB NTPC",
+        subject = "General Awareness & Reasoning",
+        topic = "Mathematics, General Intelligence, General Awareness & Science",
+        sessionTitle = "RRB NTPC: CBT 1 & CBT 2 Mixed Practice Sprint",
+        materialTitle = "RRB NTPC: Maths, Reasoning & General Awareness Capsule",
+        materialSummary = "CBT 1 and CBT 2 high-yield notes covering arithmetic, reasoning, current affairs and general science.",
+        materialUrl = "https://indianrailways.gov.in/railwayboard/view_section.jsp?lang=0&id=0,1,304,366,554",
+        newsTitle = "RRB NTPC 2026: CBT Exam Dates & Sectional Weightage",
+        newsSummary = "Plan daily sectional tests for Maths and Reasoning while revising current affairs and static GK.",
+        newsUrl = "https://indianrailways.gov.in/railwayboard/view_section.jsp?lang=0&id=0,1,304,366,554",
+        paperTitle = "RRB NTPC Previous Year Papers (CBT 1 & CBT 2)",
+        paperSummary = "Memory-based CBT questions with solutions for Maths, Reasoning and General Awareness.",
+        paperUrl = "https://indianrailways.gov.in/railwayboard/view_section.jsp?lang=0&id=0,1,304,366,554"
+    ),
+    ExamProfile(
+        exam = "GATE CSE / IT",
+        tag = "GATE CS",
+        subject = "Core Computer Science",
+        topic = "Data Structures, Algorithms, DBMS, OS & Networks",
+        sessionTitle = "GATE CS: Core CS Problem Solving & PYQ Drill",
+        materialTitle = "GATE CSE/IT: DBMS, OS, Networks & Algorithms Revision Notes",
+        materialSummary = "Formula sheet and concept capsules for Algorithms, DBMS, Operating Systems, Networks and Digital Logic.",
+        materialUrl = "https://gate2026.iitb.ac.in/",
+        newsTitle = "GATE CSE 2026: Exam Pattern, Syllabus & Important Dates",
+        newsSummary = "Computer Science paper covers core theory with numerical answer type questions. Practice previous year sets weekly.",
+        newsUrl = "https://gate2026.iitb.ac.in/",
+        paperTitle = "GATE CSE Previous Year Questions Topic-Wise PDF",
+        paperSummary = "Topic-wise GATE CSE PYQs with solutions and difficulty tags for focused revision.",
+        paperUrl = "https://gate2026.iitb.ac.in/"
+    ),
+    ExamProfile(
+        exam = "NABARD Grade A Officer",
+        tag = "NABARD Grade A",
+        subject = "Agriculture & Rural Development",
+        topic = "Rural Economy, Agriculture Schemes & Banking Awareness",
+        sessionTitle = "NABARD Grade A: Agri Economy & Rural Development Sprint",
+        materialTitle = "NABARD Grade A: Agriculture & Rural Development Capsule",
+        materialSummary = "Key government schemes, agri-economics, rural banking and current affairs summaries.",
+        materialUrl = "https://www.nabard.org/careers.aspx",
+        newsTitle = "NABARD Grade A 2026: Notification, Pattern & Syllabus",
+        newsSummary = "Phase I covers General Awareness, English, Quant and Reasoning with a focus on rural development.",
+        newsUrl = "https://www.nabard.org/careers.aspx",
+        paperTitle = "NABARD Grade A Previous Year Paper & Cutoff Analysis",
+        paperSummary = "Previous year Phase I and Phase II papers with solutions for ESI, ARD and general sections.",
+        paperUrl = "https://www.nabard.org/careers.aspx"
+    ),
+    ExamProfile(
+        exam = "Custom / State PSC",
+        tag = "State PSC",
+        subject = "State GK & General Studies",
+        topic = "State-specific GK, Polity, History & Current Affairs",
+        sessionTitle = "State PSC: Strong Foundation & Daily Revision Plan",
+        materialTitle = "State PSC: General Studies & State GK Revision Planner",
+        materialSummary = "State-specific polity, geography, history, economy and current affairs revision checklists.",
+        materialUrl = "https://www.upsc.gov.in/",
+        newsTitle = "State PSC 2026: Notification Updates & Prelims Strategy",
+        newsSummary = "Track state commission notifications, prelims patterns and syllabus updates in one place.",
+        newsUrl = "https://www.upsc.gov.in/",
+        paperTitle = "State PSC Prelims Previous Year Paper Archive",
+        paperSummary = "Previous year prelims papers with answer keys and topic-wise analysis.",
+        paperUrl = "https://www.upsc.gov.in/"
+    )
+).associateBy { it.exam }
+
+fun examProfileFor(exam: String): ExamProfile = EXAM_PROFILES[exam] ?: EXAM_PROFILES.values.first()
+
+fun sanitizeExamSelection(exams: Collection<String>): List<String> {
+    val cleaned = exams.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+    if (cleaned.isEmpty()) return DEFAULT_SELECTED_EXAMS
+    val ordered = EXAM_OPTIONS.filter { it in cleaned }
+    val extras = cleaned.filter { it !in EXAM_OPTIONS }
+    return (ordered + extras).ifEmpty { DEFAULT_SELECTED_EXAMS }
+}
+
+fun examSelectionLabel(exams: Collection<String>): String =
+    sanitizeExamSelection(exams).joinToString(", ")
+
+private fun examSlug(exam: String): String =
+    exam.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+
+fun buildDailyPlanForExams(exams: Collection<String>): List<DailyPlanSession> {
+    val selected = sanitizeExamSelection(exams)
+    val slots = listOf("07:00", "09:00", "11:00", "13:00", "15:00", "17:00", "19:00", "21:00")
+    return selected.mapIndexed { index, exam ->
+        val profile = examProfileFor(exam)
+        DailyPlanSession(
+            id = "plan-${examSlug(exam)}",
+            timeSlot = slots.getOrElse(index) { "%02d:00".format(7 + (index % 14)) },
+            title = profile.sessionTitle,
+            subject = profile.subject,
+            topic = "${profile.tag}: ${profile.topic}",
+            durationMinutes = 45 + (index % 3) * 10,
+            sessionType = if (index % 3 == 2) "practice" else "concept",
+            isCompleted = false
+        )
+    }
+}
+
+fun buildExamNewsFeedForExams(exams: Collection<String>): List<ExamNewsItem> {
+    val selected = sanitizeExamSelection(exams)
+    return selected.flatMapIndexed { index, exam ->
+        val profile = examProfileFor(exam)
+        val slug = examSlug(exam)
+        listOf(
+            ExamNewsItem(
+                id = "news-$slug",
+                title = profile.newsTitle,
+                summary = profile.newsSummary,
+                source = "Exam Update • ${profile.tag}",
+                category = "Gov Exam News",
+                badge = if (index == 0) "🔥 HOT" else "⚡ UPDATE",
+                timeAgo = "${1 + index}h ago",
+                url = profile.newsUrl,
+                itemType = "news",
+                examTag = profile.tag
+            ),
+            ExamNewsItem(
+                id = "material-$slug",
+                title = profile.materialTitle,
+                summary = profile.materialSummary,
+                source = "Pariksha Study Desk",
+                category = "Study Material",
+                badge = "📘 MATERIAL",
+                timeAgo = "Today",
+                url = profile.materialUrl,
+                itemType = "material",
+                examTag = profile.tag
+            ),
+            ExamNewsItem(
+                id = "paper-$slug",
+                title = profile.paperTitle,
+                summary = profile.paperSummary,
+                source = "${profile.tag} PYQ Archive",
+                category = "Previous Papers",
+                badge = "📝 PYQ",
+                timeAgo = "${1 + index}d ago",
+                url = profile.paperUrl,
+                itemType = "paper",
+                examTag = profile.tag
+            )
+        )
+    }
+}
 
 val DEFAULT_FLASHCARDS = listOf(
     FlashcardItem(

@@ -17,6 +17,8 @@ class SettingsRepository(private val context: Context) {
         val USER_NAME = stringPreferencesKey("user_name")
         val USER_EMAIL = stringPreferencesKey("user_email")
         val TARGET_EXAM = stringPreferencesKey("target_exam")
+        val SELECTED_EXAMS = stringPreferencesKey("selected_exams")
+        private const val EXAM_DELIMITER = "|"
         val AUTH_TOKEN = stringPreferencesKey("auth_token")
         val IS_LOGGED_IN = booleanPreferencesKey("is_logged_in")
         val STREAK_DAYS = intPreferencesKey("streak_days")
@@ -39,9 +41,17 @@ class SettingsRepository(private val context: Context) {
         prefs[USER_EMAIL] ?: ""
     }
 
-    val targetExam: Flow<String> = context.dataStore.data.map { prefs ->
-        prefs[TARGET_EXAM] ?: "SEBI Grade A (IT Stream)"
+    val selectedExams: Flow<List<String>> = context.dataStore.data.map { prefs ->
+        val encoded = prefs[SELECTED_EXAMS]
+        val parsed = if (!encoded.isNullOrBlank()) {
+            encoded.split(EXAM_DELIMITER).map { it.trim() }.filter { it.isNotBlank() }
+        } else {
+            listOfNotNull(prefs[TARGET_EXAM])
+        }
+        sanitizeExamSelection(parsed)
     }
+
+    val targetExam: Flow<String> = selectedExams.map { it.firstOrNull() ?: DEFAULT_SELECTED_EXAMS.first() }
 
     val authToken: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[AUTH_TOKEN] ?: ""
@@ -59,11 +69,13 @@ class SettingsRepository(private val context: Context) {
         prefs[DAILY_HOURS] ?: 5
     }
 
-    suspend fun saveAuthSession(name: String, email: String, exam: String, token: String) {
+    suspend fun saveAuthSession(name: String, email: String, exams: Collection<String>, token: String) {
+        val sanitized = sanitizeExamSelection(exams)
         context.dataStore.edit { prefs ->
             prefs[USER_NAME] = name
             prefs[USER_EMAIL] = email
-            prefs[TARGET_EXAM] = exam
+            prefs[SELECTED_EXAMS] = sanitized.joinToString(EXAM_DELIMITER)
+            prefs[TARGET_EXAM] = sanitized.first()
             prefs[AUTH_TOKEN] = token
             prefs[IS_LOGGED_IN] = true
         }
@@ -94,10 +106,16 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun saveTargetExam(exam: String) {
+    suspend fun saveSelectedExams(exams: Collection<String>) {
+        val sanitized = sanitizeExamSelection(exams)
         context.dataStore.edit { prefs ->
-            prefs[TARGET_EXAM] = exam
+            prefs[SELECTED_EXAMS] = sanitized.joinToString(EXAM_DELIMITER)
+            prefs[TARGET_EXAM] = sanitized.first()
         }
+    }
+
+    suspend fun saveTargetExam(exam: String) {
+        saveSelectedExams(listOf(exam))
     }
 
     suspend fun saveUserName(name: String) {
@@ -106,10 +124,12 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun saveUserProfile(name: String, exam: String, hours: Int) {
+    suspend fun saveUserProfile(name: String, exams: Collection<String>, hours: Int) {
+        val sanitized = sanitizeExamSelection(exams)
         context.dataStore.edit { prefs ->
             prefs[USER_NAME] = name
-            prefs[TARGET_EXAM] = exam
+            prefs[SELECTED_EXAMS] = sanitized.joinToString(EXAM_DELIMITER)
+            prefs[TARGET_EXAM] = sanitized.first()
             prefs[DAILY_HOURS] = hours
         }
     }
