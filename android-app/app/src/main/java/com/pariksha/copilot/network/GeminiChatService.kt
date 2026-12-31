@@ -11,12 +11,13 @@ class GeminiChatService {
     private var currentChat: com.google.ai.client.generativeai.Chat? = null
     private var currentApiKey: String = ""
     private var currentModelId: String = ""
+    private var currentExamLabel: String = ""
 
     private fun getSystemPrompt(targetExam: String): String = """
 You are **Pariksha Copilot** — a world-class AI tutor specializing in Indian competitive exam preparation.
 
 ## Your Expertise
-- Target Exam: $targetExam
+- Target Exam(s): $targetExam
 - You have deep knowledge of exam patterns, syllabus, previous year questions, and scoring strategies
 - You provide structured, exam-focused answers with mnemonics, tables, and key points
 - You generate practice questions, explain concepts at multiple difficulty levels, and track preparation progress
@@ -37,12 +38,15 @@ You are **Pariksha Copilot** — a world-class AI tutor specializing in Indian c
 """.trimIndent()
 
     fun initializeChat(apiKey: String, modelId: String, targetExam: String) {
-        if (apiKey == currentApiKey && modelId == currentModelId && currentChat != null) {
+        if (apiKey == currentApiKey && modelId == currentModelId &&
+            targetExam == currentExamLabel && currentChat != null
+        ) {
             return // Already initialized with same params
         }
 
         currentApiKey = apiKey
         currentModelId = modelId
+        currentExamLabel = targetExam
 
         currentModel = GenerativeModel(
             modelName = modelId,
@@ -78,7 +82,21 @@ You are **Pariksha Copilot** — a world-class AI tutor specializing in Indian c
     }
 
     fun resetChat(targetExam: String) {
+        currentExamLabel = targetExam
         if (currentApiKey.isNotEmpty() && currentModelId.isNotEmpty()) {
+            currentModel = GenerativeModel(
+                modelName = currentModelId,
+                apiKey = currentApiKey,
+                generationConfig = generationConfig {
+                    temperature = 0.7f
+                    topK = 40
+                    topP = 0.95f
+                    maxOutputTokens = 8192
+                },
+                systemInstruction = content {
+                    text(getSystemPrompt(targetExam))
+                }
+            )
             currentChat = currentModel?.startChat()
         }
     }

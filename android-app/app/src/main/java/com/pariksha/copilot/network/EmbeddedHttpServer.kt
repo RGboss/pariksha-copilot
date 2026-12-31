@@ -201,7 +201,8 @@ class EmbeddedHttpServer(
             runBlocking {
                 val apiKey = settingsRepo.apiKey.first()
                 val savedModel = settingsRepo.selectedModel.first()
-                val targetExam = settingsRepo.targetExam.first()
+                val selectedExams = settingsRepo.selectedExams.first()
+                val targetExam = selectedExams.joinToString(", ")
                 val activeModel = if (reqModel.isNotBlank()) reqModel else savedModel
 
                 if (apiKey.isBlank()) {

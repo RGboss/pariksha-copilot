@@ -328,13 +328,13 @@ fun StudyDeskScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(
                     title = "Ask AI Tutor",
-                    subtitle = "One-tap high-yield prompts for ${uiState.targetExam}",
+                    subtitle = "One-tap high-yield prompts for ${uiState.targetExamLabel}",
                     accent = ElectricViolet
                 )
 
                 val prompts = listOf(
-                    "📋 Draft a high-yield 30-day study strategy for ${uiState.targetExam}",
-                    "📝 Quiz me on Top 10 most recurring concepts for ${uiState.targetExam}",
+                    "📋 Draft a high-yield 30-day study strategy for ${uiState.targetExamLabel}",
+                    "📝 Quiz me on Top 10 most recurring concepts for ${uiState.targetExamLabel}",
                     "🧠 Explain SQL Joins vs Subqueries with exam mnemonics"
                 )
 
@@ -497,11 +497,11 @@ private fun GenZHeroCard(
                 ) {
                     Icon(Icons.Default.School, "Exam", tint = ElectricVioletLight, modifier = Modifier.size(18.dp))
                     Text(
-                        text = uiState.targetExam,
+                        text = uiState.selectedExams.joinToString(" • "),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary,
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
