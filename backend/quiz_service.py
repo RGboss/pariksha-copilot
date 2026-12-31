@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import List, Dict, Any, Optional
 
 from backend.db_models import SessionLocal, Quiz, QuizAttempt, Document as DocModel
-from backend.chroma_rag import rag_service
+from backend.chroma_rag import rag_service, get_effective_api_key
 
 def generate_quiz_from_doc(
     user_id: str,
@@ -48,12 +48,10 @@ def generate_quiz_from_doc(
             doc_context = f"Foundational concepts for {exam_name} focusing on {topic or 'Core syllabus topics'}."
 
         questions = []
-        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-
-        if api_key and api_key != "YOUR_GEMINI_API_KEY_HERE":
+        api_key = get_effective_api_key()
+        client = rag_service.get_client()
+        if api_key and client and api_key != "YOUR_GEMINI_API_KEY_HERE":
             try:
-                from google import genai
-                client = genai.Client(api_key=api_key)
                 prompt = f"""You are a master examiner for Indian competitive examinations ({exam_name}).
 Generate a mock test of exactly {question_count} high-standard multiple choice questions based on the reference excerpt below:
 

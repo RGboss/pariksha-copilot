@@ -30,9 +30,13 @@ from backend.db_models import (
     ChatHistory as ChatModel, UserSession,
     Flashcard, Quiz, QuizAttempt, StudyTask,
     hash_password, verify_password, create_user_session,
-    get_user_from_token, delete_user_session, seed_demo_user, init_db
+    get_user_from_token, delete_user_session, seed_demo_user, init_db,
+    normalize_target_exams
 )
-from backend.chroma_rag import rag_service, compute_file_hash
+from backend.chroma_rag import (
+    rag_service, compute_file_hash,
+    set_request_api_key, reset_request_api_key, get_request_api_key, get_effective_api_key
+)
 from backend.flashcards_service import (
     generate_flashcards_from_doc, review_flashcard, get_user_flashcards
 )
@@ -115,33 +119,64 @@ app.add_middleware(
 async def structured_request_logging(request: Request, call_next):
     request_id = uuid.uuid4().hex[:12]
     started = time.perf_counter()
+
+    # Resolve a per-request Gemini API key (BYOK header or saved user setting).
+    header_key = (
+        request.headers.get("X-Gemini-Api-Key")
+        or request.headers.get("X-Google-Api-Key")
+        or ""
+    ).strip()
+    key_source = "header" if header_key else None
+    if not header_key:
+        token_value = None
+        auth_header = request.headers.get("Authorization")
+        if auth_header and auth_header.startswith("Bearer "):
+            token_value = auth_header.split(" ", 1)[1].strip()
+        if not token_value:
+            token_value = request.query_params.get("token")
+        if token_value:
+            try:
+                user_for_key = get_user_from_token(token_value)
+                if user_for_key and getattr(user_for_key, "gemini_api_key", None):
+                    header_key = user_for_key.gemini_api_key.strip()
+                    key_source = "user_setting" if header_key else None
+            except Exception:
+                pass
+    if not header_key:
+        key_source = "server" if get_effective_api_key() else "none"
+    request.state.gemini_key_source = key_source
+    key_ctx_token = set_request_api_key(header_key)
+
     try:
-        response = await call_next(request)
-    except Exception:
+        try:
+            response = await call_next(request)
+        except Exception:
+            duration_ms = round((time.perf_counter() - started) * 1000, 2)
+            logger.exception(
+                "request_failed",
+                extra={
+                    "request_id": request_id,
+                    "method": request.method,
+                    "path": request.url.path,
+                    "duration_ms": duration_ms,
+                },
+            )
+            raise
         duration_ms = round((time.perf_counter() - started) * 1000, 2)
-        logger.exception(
-            "request_failed",
+        response.headers["X-Request-ID"] = request_id
+        logger.info(
+            "request_completed",
             extra={
                 "request_id": request_id,
                 "method": request.method,
                 "path": request.url.path,
+                "status_code": response.status_code,
                 "duration_ms": duration_ms,
             },
         )
-        raise
-    duration_ms = round((time.perf_counter() - started) * 1000, 2)
-    response.headers["X-Request-ID"] = request_id
-    logger.info(
-        "request_completed",
-        extra={
-            "request_id": request_id,
-            "method": request.method,
-            "path": request.url.path,
-            "status_code": response.status_code,
-            "duration_ms": duration_ms,
-        },
-    )
-    return response
+        return response
+    finally:
+        reset_request_api_key(key_ctx_token)
 
 
 @app.exception_handler(Exception)
@@ -233,7 +268,16 @@ class SignupRequest(BaseModel):
     name: str
     email: str
     password: str
-    target_exam: str = "SEBI Grade A (IT Stream)"
+    target_exam: Optional[str] = "SEBI Grade A (IT Stream)"
+    target_exams: Optional[List[str]] = None
+    gemini_api_key: Optional[str] = None
+
+    @field_validator("target_exams", mode="before")
+    @classmethod
+    def parse_target_exams(cls, value):
+        if isinstance(value, str):
+            return [item.strip() for item in value.split(",") if item.strip()]
+        return value
 
 class LoginRequest(BaseModel):
     email: str
@@ -259,7 +303,16 @@ class ChatRequest(BaseModel):
 class UserUpdateRequest(BaseModel):
     name: Optional[str] = None
     target_exam: Optional[str] = None
+    target_exams: Optional[List[str]] = None
     preferred_model: Optional[str] = None
+    gemini_api_key: Optional[str] = None
+
+    @field_validator("target_exams", mode="before")
+    @classmethod
+    def parse_target_exams(cls, value):
+        if isinstance(value, str):
+            return [item.strip() for item in value.split(",") if item.strip()]
+        return value
 
 class ApiKeyUpdate(BaseModel):
     api_key: str
@@ -374,13 +427,17 @@ def signup(req: SignupRequest):
             raise HTTPException(status_code=400, detail="An account with this email already exists.")
 
         pw_hash, salt = hash_password(req.password)
+        selected_exams = normalize_target_exams(req.target_exams)
+        if not selected_exams:
+            selected_exams = normalize_target_exams(req.target_exam) or ["SEBI Grade A (IT Stream)"]
         new_user = User(
             id=str(uuid.uuid4()),
             name=req.name.strip() or "Aspirant",
             email=email,
             password_hash=pw_hash,
             salt=salt,
-            target_exam=req.target_exam.strip() or "SEBI Grade A (IT Stream)"
+            target_exam=", ".join(selected_exams),
+            gemini_api_key=(req.gemini_api_key or "").strip() or None
         )
         session.add(new_user)
         session.commit()
@@ -448,10 +505,18 @@ def update_user_profile(req: UserUpdateRequest, current_user: User = Depends(get
             raise HTTPException(status_code=404, detail="User not found.")
         if req.name:
             user.name = req.name.strip()
-        if req.target_exam:
-            user.target_exam = req.target_exam.strip()
+        if req.target_exams is not None:
+            selected_exams = normalize_target_exams(req.target_exams)
+            if selected_exams:
+                user.target_exam = ", ".join(selected_exams)
+        elif req.target_exam:
+            selected_exams = normalize_target_exams(req.target_exam)
+            user.target_exam = ", ".join(selected_exams) if selected_exams else req.target_exam.strip()
         if req.preferred_model:
             user.preferred_model = req.preferred_model.strip()
+        if req.gemini_api_key is not None:
+            cleaned_key = req.gemini_api_key.strip()
+            user.gemini_api_key = cleaned_key or None
         session.commit()
         session.refresh(user)
         return user.to_dict()
@@ -898,17 +963,35 @@ def get_available_models():
     }
 
 @app.get("/api/settings/status")
-def get_settings_status():
-    active_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    is_active = len(active_key) > 15
-    masked = f"{active_key[:6]}...{active_key[-4:]}" if is_active else None
+def get_settings_status(request: Request):
+    active_key = get_effective_api_key()
+    is_active = bool(active_key) and active_key != "YOUR_GEMINI_API_KEY_HERE" and len(active_key) > 10
+    masked = f"{active_key[:6]}...{active_key[-4:]}" if active_key and len(active_key) > 10 else None
+    key_source = getattr(request.state, "gemini_key_source", None) or ("server" if active_key else "none")
+    server_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
+    user = get_optional_user(request)
     return {
         "gemini_api_configured": is_active,
         "masked_key": masked,
+        "key_source": key_source,
+        "using_personal_key": key_source in {"header", "user_setting"},
+        "server_key_configured": bool(server_key) and server_key != "YOUR_GEMINI_API_KEY_HERE" and len(server_key) > 10,
         "embedding_model": rag_service.embedding_model,
         "chat_model": rag_service.active_chat_model,
-        "candidate_models": rag_service.candidate_models
+        "candidate_models": rag_service.candidate_models,
+        "target_exams": normalize_target_exams(user.target_exam) if user else [],
     }
+
+@app.get("/api/settings")
+def get_settings_compat(request: Request):
+    """Compatibility settings endpoint returning AI status and profile exams."""
+    return get_settings_status(request)
+
+
+@app.put("/api/settings")
+def update_settings_compat(req: UserUpdateRequest, current_user: User = Depends(get_current_user)):
+    return update_user_profile(req, current_user)
+
 
 @app.post("/api/settings/api-key")
 def update_api_key(req: ApiKeyUpdate, current_user: User = Depends(get_current_user)):

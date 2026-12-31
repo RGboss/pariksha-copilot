@@ -58,6 +58,28 @@ else:
 SessionLocal = scoped_session(sessionmaker(autocommit=False, autoflush=False, bind=engine, expire_on_commit=False))
 Base = declarative_base()
 
+
+def normalize_target_exams(value: Optional[Any] = None) -> List[str]:
+    """Normalizes a string/list of target exams into a deduplicated list."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        parts = [p.strip() for p in value.split(",")]
+    elif isinstance(value, (list, tuple, set)):
+        parts = []
+        for item in value:
+            if isinstance(item, str):
+                parts.extend(p.strip() for p in item.split(","))
+            elif item is not None:
+                parts.append(str(item).strip())
+    else:
+        parts = [str(value).strip()]
+    result: List[str] = []
+    for part in parts:
+        if part and part not in result:
+            result.append(part)
+    return result
+
 class User(Base):
     __tablename__ = "users"
     
@@ -68,6 +90,7 @@ class User(Base):
     salt = Column(String(64), nullable=True)
     target_exam = Column(String(120), default="SEBI Grade A (IT Stream)")
     preferred_model = Column(String(50), default="gemini-2.5-flash")
+    gemini_api_key = Column(String(256), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     documents = relationship("Document", back_populates="user", cascade="all, delete-orphan")
@@ -80,12 +103,17 @@ class User(Base):
     study_tasks = relationship("StudyTask", back_populates="user", cascade="all, delete-orphan")
 
     def to_dict(self):
+        exams = normalize_target_exams(self.target_exam) or ["SEBI Grade A (IT Stream)"]
+        personal_key = (self.gemini_api_key or "").strip()
         return {
             "id": self.id,
             "name": self.name,
             "email": self.email,
             "target_exam": self.target_exam,
+            "target_exams": exams,
             "preferred_model": self.preferred_model or "gemini-2.5-flash",
+            "has_gemini_api_key": bool(personal_key),
+            "gemini_api_key_masked": f"{personal_key[:6]}...{personal_key[-4:]}" if len(personal_key) > 10 else None,
             "created_at": self.created_at.isoformat() if self.created_at else None
         }
 
@@ -404,6 +432,8 @@ def _run_migrations():
                     conn.execute(text("ALTER TABLE users ADD COLUMN salt VARCHAR(64)"))
                 if "preferred_model" not in user_cols:
                     conn.execute(text("ALTER TABLE users ADD COLUMN preferred_model VARCHAR(50) DEFAULT 'gemini-2.5-flash'"))
+                if "gemini_api_key" not in user_cols:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN gemini_api_key VARCHAR(256)"))
 
             # Check documents columns
             if inspector.has_table("documents"):

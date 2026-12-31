@@ -40,6 +40,18 @@ import {
 import FlashcardsDeck from './components/FlashcardsDeck';
 import MockExamSimulator from './components/MockExamSimulator';
 import DailyPlanner from './components/DailyPlanner';
+import {
+  EXAM_OPTIONS,
+  DEFAULT_SELECTED_EXAMS,
+  GEMINI_API_KEY_STORAGE_KEY,
+  API_KEY_MODE_STORAGE_KEY,
+  getStoredGeminiApiKey,
+  getStoredApiKeyMode,
+  getGeminiApiHeaders,
+  getStoredSelectedExams,
+  normalizeExamSelection,
+  saveSelectedExamsToStorage
+} from './apiHeaders';
 
 export default function App() {
   // Authentication State
@@ -55,14 +67,15 @@ export default function App() {
   const [signupName, setSignupName] = useState('');
   const [signupEmail, setSignupEmail] = useState('');
   const [signupPassword, setSignupPassword] = useState('');
-  const [signupTargetExam, setSignupTargetExam] = useState('SEBI Grade A (IT Stream)');
+  const [signupSelectedExams, setSignupSelectedExams] = useState(() => getStoredSelectedExams());
 
   // Main App Navigation State
   const [activeTab, setActiveTab] = useState('strategy'); // 'strategy', 'library', 'chat'
   const [settingsStatus, setSettingsStatus] = useState({ gemini_api_configured: false, chat_model: 'gemini-2.5-flash' });
 
   // Strategy State
-  const [targetExam, setTargetExam] = useState('SEBI Grade A (IT Stream)');
+  const [selectedExams, setSelectedExams] = useState(() => getStoredSelectedExams());
+  const [targetExam, setTargetExam] = useState(() => getStoredSelectedExams().join(', '));
   const [dailyHours, setDailyHours] = useState(5);
   const [prepLevel, setPrepLevel] = useState('Intermediate');
   const [strategyResult, setStrategyResult] = useState(null);
@@ -93,6 +106,8 @@ export default function App() {
   // Settings Modal State
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [newApiKey, setNewApiKey] = useState('');
+  const [apiKeyMode, setApiKeyMode] = useState(() => getStoredApiKeyMode());
+  const [geminiApiKey, setGeminiApiKey] = useState(() => getStoredGeminiApiKey());
   const [savingKey, setSavingKey] = useState(false);
   const [keySaveMsg, setKeySaveMsg] = useState(null);
 
@@ -110,12 +125,22 @@ export default function App() {
   const [showTocDrawer, setShowTocDrawer] = useState(false);
 
   const authHeaders = () => {
-    return token ? { 'Authorization': `Bearer ${token}` } : {};
+    return {
+      ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+      ...getGeminiApiHeaders()
+    };
   };
 
   useEffect(() => {
     fetchModels();
   }, []);
+
+  useEffect(() => {
+    if (showSettingsModal) {
+      setNewApiKey(apiKeyMode === 'byok' ? geminiApiKey : '');
+      setKeySaveMsg(null);
+    }
+  }, [showSettingsModal]);
 
   useEffect(() => {
     if (token) {
@@ -147,13 +172,86 @@ export default function App() {
   // AUTHENTICATION HANDLERS
   // ==========================================
 
+  const applyUserExams = (userData) => {
+    if (!userData) return;
+    let exams = [];
+    if (Array.isArray(userData.target_exams) && userData.target_exams.length > 0) {
+      exams = normalizeExamSelection(userData.target_exams);
+    } else if (userData.target_exam) {
+      exams = normalizeExamSelection(String(userData.target_exam).split(','));
+    }
+    if (exams.length === 0) exams = [...DEFAULT_SELECTED_EXAMS];
+    setSelectedExams(exams);
+    setTargetExam(exams.join(', '));
+    saveSelectedExamsToStorage(exams);
+  };
+
+  const persistSelectedExams = async (nextExams) => {
+    const cleaned = normalizeExamSelection(nextExams);
+    const finalExams = cleaned.length ? cleaned : [...DEFAULT_SELECTED_EXAMS];
+    setSelectedExams(finalExams);
+    setTargetExam(finalExams.join(', '));
+    saveSelectedExamsToStorage(finalExams);
+    setUser((prev) => prev ? {
+      ...prev,
+      target_exam: finalExams.join(', '),
+      target_exams: finalExams
+    } : prev);
+    if (token) {
+      try {
+        await fetch('/api/user', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', ...authHeaders() },
+          body: JSON.stringify({
+            target_exams: finalExams,
+            target_exam: finalExams.join(', ')
+          })
+        });
+      } catch (e) {
+        console.error(e);
+      }
+    }
+  };
+
+  const handleToggleExam = (exam) => {
+    if (selectedExams.includes(exam)) {
+      if (selectedExams.length <= 1) return;
+      persistSelectedExams(selectedExams.filter((item) => item !== exam));
+    } else {
+      persistSelectedExams([...selectedExams, exam]);
+    }
+  };
+
+  const handleToggleSignupExam = (exam) => {
+    setSignupSelectedExams((prev) => {
+      if (prev.includes(exam)) {
+        if (prev.length <= 1) return prev;
+        return prev.filter((item) => item !== exam);
+      }
+      return [...prev, exam];
+    });
+  };
+
+  const handleApiKeyModeChange = (mode) => {
+    setApiKeyMode(mode);
+    try {
+      localStorage.setItem(API_KEY_MODE_STORAGE_KEY, mode);
+    } catch (e) {}
+    if (mode === 'byok') {
+      setNewApiKey(geminiApiKey || getStoredGeminiApiKey());
+    } else {
+      setNewApiKey('');
+    }
+    setKeySaveMsg(null);
+  };
+
   const fetchUserProfile = async () => {
     try {
       const res = await fetch('/api/auth/me', { headers: authHeaders() });
       if (res.ok) {
         const data = await res.json();
         setUser(data.user);
-        if (data.user.target_exam) setTargetExam(data.user.target_exam);
+        if (data.user.target_exam || data.user.target_exams) applyUserExams(data.user);
         if (data.user.preferred_model) {
           setSelectedModel(data.user.preferred_model);
           localStorage.setItem('gov_exam_selected_model', data.user.preferred_model);
@@ -183,7 +281,7 @@ export default function App() {
         localStorage.setItem('gov_exam_auth_token', data.token);
         setToken(data.token);
         setUser(data.user);
-        if (data.user.target_exam) setTargetExam(data.user.target_exam);
+        if (data.user.target_exam || data.user.target_exams) applyUserExams(data.user);
         if (data.user.preferred_model) {
           setSelectedModel(data.user.preferred_model);
           localStorage.setItem('gov_exam_selected_model', data.user.preferred_model);
@@ -211,7 +309,8 @@ export default function App() {
           name: signupName,
           email: signupEmail,
           password: signupPassword,
-          target_exam: signupTargetExam
+          target_exam: signupSelectedExams[0] || DEFAULT_SELECTED_EXAMS[0],
+          target_exams: signupSelectedExams
         })
       });
       const data = await res.json();
@@ -219,7 +318,7 @@ export default function App() {
         localStorage.setItem('gov_exam_auth_token', data.token);
         setToken(data.token);
         setUser(data.user);
-        setTargetExam(data.user.target_exam);
+        applyUserExams(data.user);
       } else {
         setAuthError(data.detail || 'Registration could not be completed.');
       }
@@ -258,6 +357,7 @@ export default function App() {
           localStorage.setItem('gov_exam_auth_token', data.token);
           setToken(data.token);
           setUser(data.user);
+          if (data.user?.target_exam || data.user?.target_exams) applyUserExams(data.user);
         }
       });
     }, 100);
@@ -297,7 +397,7 @@ export default function App() {
 
   const fetchSettings = async () => {
     try {
-      const res = await fetch('/api/settings/status');
+      const res = await fetch('/api/settings/status', { headers: { ...getGeminiApiHeaders() } });
       if (res.ok) {
         const data = await res.json();
         setSettingsStatus(data);
@@ -550,23 +650,49 @@ export default function App() {
 
   const handleSaveApiKey = async (e) => {
     e.preventDefault();
-    if (!newApiKey.trim()) return;
-    setSavingKey(true);
     setKeySaveMsg(null);
+    const trimmedKey = newApiKey.trim();
+
+    if (apiKeyMode === 'byok') {
+      if (!trimmedKey) {
+        setKeySaveMsg({ type: 'error', text: 'Enter your Gemini API key to use BYOK mode.' });
+        return;
+      }
+      setSavingKey(true);
+      try {
+        localStorage.setItem(GEMINI_API_KEY_STORAGE_KEY, trimmedKey);
+        localStorage.setItem(API_KEY_MODE_STORAGE_KEY, 'byok');
+        setGeminiApiKey(trimmedKey);
+        setKeySaveMsg({ type: 'success', text: 'Personal Gemini API key saved locally. AI requests will use your key.' });
+        await fetchSettings();
+      } catch (err) {
+        setKeySaveMsg({ type: 'error', text: 'Could not save key in browser storage.' });
+      } finally {
+        setSavingKey(false);
+      }
+      return;
+    }
+
+    setSavingKey(true);
     try {
+      localStorage.setItem(API_KEY_MODE_STORAGE_KEY, 'cloud');
+      if (!trimmedKey) {
+        setKeySaveMsg({ type: 'success', text: 'Using Google Cloud AI (Default) server key.' });
+        await fetchSettings();
+        return;
+      }
       const res = await fetch('/api/settings/api-key', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...authHeaders()
         },
-        body: JSON.stringify({ api_key: newApiKey.trim() })
+        body: JSON.stringify({ api_key: trimmedKey })
       });
       const data = await res.json();
       if (res.ok) {
-        setKeySaveMsg({ type: 'success', text: 'Mentor key updated! Live cloud faculties are active.' });
-        fetchSettings();
-        setTimeout(() => { setShowSettingsModal(false); setKeySaveMsg(null); setNewApiKey(''); }, 1500);
+        setKeySaveMsg({ type: 'success', text: 'Server Gemini key updated! Google Cloud AI is active.' });
+        await fetchSettings();
       } else {
         setKeySaveMsg({ type: 'error', text: data.detail || 'Could not validate key.' });
       }
@@ -584,6 +710,8 @@ export default function App() {
     const matchSearch = !searchDocQuery || d.original_filename.toLowerCase().includes(searchDocQuery.toLowerCase());
     return matchCat && matchSearch;
   });
+  const personalKeyActive = apiKeyMode === 'byok' && Boolean(geminiApiKey.trim());
+  const aiConfigured = settingsStatus.gemini_api_configured || personalKeyActive;
 
   // ==========================================
   // 1. SCHOLARLY AUTHENTICATION PORTAL
@@ -715,22 +843,32 @@ export default function App() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">Target Examination (Mission)</label>
-                <div className="relative">
-                  <Target className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
-                  <select
-                    value={signupTargetExam}
-                    onChange={(e) => setSignupTargetExam(e.target.value)}
-                    className="w-full pl-9 pr-3.5 py-2.5 bg-slate-950/80 border border-slate-700/80 rounded-xl text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500"
-                  >
-                    <option value="SEBI Grade A (IT Stream)">SEBI Grade A (IT Stream Officer)</option>
-                    <option value="SBI SCO (Deputy Manager IT)">SBI Specialist Cadre Officer (SCO IT)</option>
-                    <option value="IBPS SO (IT Officer)">IBPS Specialist Officer (IT Scale-I)</option>
-                    <option value="UPSC CSE 2027">UPSC Civil Services Examination (IAS/IPS)</option>
-                    <option value="SSC CGL">Staff Selection Commission (SSC CGL)</option>
-                    <option value="Railways RRB NTPC">Railways RRB Recruitment</option>
-                  </select>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5 flex items-center space-x-1">
+                  <Target className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Target Examinations (Select one or more)</span>
+                </label>
+                <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-1">
+                  {EXAM_OPTIONS.map((exam) => {
+                    const active = signupSelectedExams.includes(exam);
+                    return (
+                      <button
+                        key={exam}
+                        type="button"
+                        onClick={() => handleToggleSignupExam(exam)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${
+                          active
+                            ? 'bg-amber-500 text-slate-950 border-amber-400'
+                            : 'bg-slate-950/70 text-slate-300 border-slate-700 hover:border-amber-500/50'
+                        }`}
+                      >
+                        {active ? '✓ ' : ''}{exam}
+                      </button>
+                    );
+                  })}
                 </div>
+                <p className="mt-1 text-[10px] text-slate-500">
+                  Selected: {signupSelectedExams.join(' • ')}
+                </p>
               </div>
 
               <div>
@@ -804,9 +942,13 @@ export default function App() {
               </div>
               <div className="font-semibold text-slate-100 text-sm mt-1 truncate">{user.name}</div>
               <div className="text-[11px] text-slate-400 truncate">{user.email}</div>
-              <div className="mt-2.5 inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-amber-400/10 text-amber-300 border border-amber-400/20">
+              <div className="mt-2.5 inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-amber-400/10 text-amber-300 border border-amber-400/20 max-w-full">
                 <Target className="w-3 h-3 shrink-0" />
-                <span className="truncate">{user.target_exam}</span>
+                <span className="truncate">
+                  {selectedExams.length > 1
+                    ? `${selectedExams.length} Exams: ${selectedExams.join(' • ')}`
+                    : (selectedExams[0] || user.target_exam)}
+                </span>
               </div>
             </div>
           </div>
@@ -894,8 +1036,10 @@ export default function App() {
         <div className="p-4 border-t border-slate-800/80 text-xs">
           <div className="flex items-center justify-between text-slate-400">
             <span className="flex items-center space-x-1.5">
-              <span className={`w-2 h-2 rounded-full ${settingsStatus.gemini_api_configured ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-              <span className="text-[11px] font-medium text-slate-300">AI Faculty Engine</span>
+              <span className={`w-2 h-2 rounded-full ${aiConfigured ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+              <span className="text-[11px] font-medium text-slate-300">
+                {personalKeyActive ? 'My Gemini Key (BYOK)' : 'AI Faculty Engine'}
+              </span>
             </span>
             <button
               onClick={() => setShowSettingsModal(true)}
@@ -904,7 +1048,9 @@ export default function App() {
               Settings
             </button>
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">Personalized Aspirant Vault Active</div>
+          <div className="mt-1 text-[11px] text-slate-500">
+            {personalKeyActive ? 'Personal Gemini API Key Active' : 'Personalized Aspirant Vault Active'}
+          </div>
         </div>
       </aside>
 
@@ -1249,13 +1395,35 @@ export default function App() {
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">Target Examination (Mission)</label>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center space-x-1">
+                        <Target className="w-3.5 h-3.5 text-amber-600" />
+                        <span>Target Examinations (Multi-Select)</span>
+                      </label>
+                      <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-1 border border-slate-200 rounded-xl bg-slate-50/60">
+                        {EXAM_OPTIONS.map((exam) => {
+                          const active = selectedExams.includes(exam);
+                          return (
+                            <button
+                              key={exam}
+                              type="button"
+                              onClick={() => handleToggleExam(exam)}
+                              className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border transition ${
+                                active
+                                  ? 'bg-slate-900 text-white border-slate-900'
+                                  : 'bg-white text-slate-600 border-slate-200 hover:border-amber-400'
+                              }`}
+                            >
+                              {active ? '✓ ' : ''}{exam}
+                            </button>
+                          );
+                        })}
+                      </div>
                       <input
                         type="text"
                         value={targetExam}
                         onChange={(e) => setTargetExam(e.target.value)}
                         placeholder="e.g. SEBI Grade A, UPSC CSE, SBI SCO, SSC CGL"
-                        className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs focus:ring-1 focus:ring-amber-500 focus:outline-none"
+                        className="mt-2 w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs focus:ring-1 focus:ring-amber-500 focus:outline-none"
                       />
                     </div>
 
@@ -1687,7 +1855,7 @@ export default function App() {
               </button>
             </div>
 
-            <form onSubmit={handleSaveApiKey} className="mt-4 space-y-4">
+            <form onSubmit={handleSaveApiKey} className="mt-4 space-y-4 max-h-[75vh] overflow-y-auto pr-1">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Preferred AI Model & Reasoning Engine</label>
                 <select
@@ -1707,16 +1875,77 @@ export default function App() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Google Gemini API Key (Optional)</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Target Examinations (Multi-Select)</label>
+                <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-1 border border-slate-200 rounded-xl bg-slate-50/60">
+                  {EXAM_OPTIONS.map((exam) => {
+                    const active = selectedExams.includes(exam);
+                    return (
+                      <button
+                        key={exam}
+                        type="button"
+                        onClick={() => handleToggleExam(exam)}
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border transition ${
+                          active
+                            ? 'bg-slate-900 text-white border-slate-900'
+                            : 'bg-white text-slate-600 border-slate-200 hover:border-amber-400'
+                        }`}
+                      >
+                        {active ? '✓ ' : ''}{exam}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  {selectedExams.length} selected: {selectedExams.join(', ')}
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">AI Provider & Gemini API Key</label>
+                <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => handleApiKeyModeChange('cloud')}
+                    className={`px-2 py-2 rounded-lg text-[11px] font-bold transition ${
+                      apiKeyMode === 'cloud'
+                        ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
+                        : 'text-slate-500 hover:text-slate-700'
+                    }`}
+                  >
+                    Google Cloud AI (Default)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApiKeyModeChange('byok')}
+                    className={`px-2 py-2 rounded-lg text-[11px] font-bold transition ${
+                      apiKeyMode === 'byok'
+                        ? 'bg-amber-500 text-slate-950 shadow-xs border border-amber-400'
+                        : 'text-slate-500 hover:text-slate-700'
+                    }`}
+                  >
+                    My Gemini API Key
+                  </button>
+                </div>
+                <p className="mt-1.5 text-[11px] text-slate-500">
+                  {apiKeyMode === 'byok'
+                    ? 'Bring Your Own Key (BYOK): your key is stored only in this browser localStorage and sent as the X-Gemini-Api-Key header on AI requests.'
+                    : 'Uses the server/Google Cloud AI key (GEMINI_API_KEY). No personal key is sent from this browser.'}
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {apiKeyMode === 'byok' ? 'Your Gemini API Key (Stored Locally)' : 'Server Gemini API Key (Optional Override)'}
+                </label>
                 <input
                   type="password"
                   value={newApiKey}
                   onChange={(e) => setNewApiKey(e.target.value)}
-                  placeholder="Paste your Gemini API key here..."
+                  placeholder={apiKeyMode === 'byok' ? 'Paste your Gemini API key (BYOK)...' : 'Paste server Gemini API key (optional)...'}
                   className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-mono focus:ring-1 focus:ring-amber-500 focus:outline-none"
                 />
                 <p className="mt-1 text-[11px] text-slate-500">
-                  You can get a free key at{' '}
+                  Get a free key at{' '}
                   <a
                     href="https://aistudio.google.com/apikey"
                     target="_blank"
@@ -1724,18 +1953,32 @@ export default function App() {
                     className="text-amber-600 underline font-semibold"
                   >
                     Google AI Studio
-                  </a>. If left blank, our offline curriculum engine provides answers automatically.
+                  </a>. In BYOK mode your key stays in localStorage; absent a key, the server falls back to Google Cloud AI.
                 </p>
               </div>
 
               <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 text-xs text-slate-600 space-y-1">
                 <div className="font-semibold text-slate-800">Faculty Engine Status:</div>
                 <div className="flex items-center space-x-2">
-                  <span className={`w-2 h-2 rounded-full ${settingsStatus.gemini_api_configured ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-                  <span>{settingsStatus.gemini_api_configured ? 'Cloud AI Faculty Active' : 'Offline Curriculum Knowledge Base Active'}</span>
+                  <span className={`w-2 h-2 rounded-full ${aiConfigured ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                  <span>
+                    {personalKeyActive
+                      ? 'Personal Gemini API Key Active (BYOK)'
+                      : aiConfigured
+                        ? 'Google Cloud AI Faculty Active'
+                        : 'Offline Curriculum Knowledge Base Active'}
+                  </span>
                 </div>
-                {settingsStatus.masked_key && (
+                {personalKeyActive && (
+                  <div className="text-[11px] font-mono text-slate-500">
+                    Stored locally: {geminiApiKey.slice(0, 6)}...{geminiApiKey.slice(-4)}
+                  </div>
+                )}
+                {!personalKeyActive && settingsStatus.masked_key && (
                   <div className="text-[11px] font-mono text-slate-500">Key: {settingsStatus.masked_key}</div>
+                )}
+                {!personalKeyActive && settingsStatus.server_key_configured && (
+                  <div className="text-[11px] text-emerald-700">Server/Google Cloud AI key configured</div>
                 )}
               </div>
 
@@ -1755,10 +1998,10 @@ export default function App() {
                 </button>
                 <button
                   type="submit"
-                  disabled={savingKey || !newApiKey.trim()}
+                  disabled={savingKey || (apiKeyMode === 'byok' && !newApiKey.trim())}
                   className="px-5 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 disabled:opacity-50"
                 >
-                  {savingKey ? 'Testing...' : 'Save & Activate'}
+                  {savingKey ? 'Saving...' : apiKeyMode === 'byok' ? 'Save My Key (BYOK)' : 'Save & Activate'}
                 </button>
               </div>
             </form>

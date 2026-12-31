@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getGeminiApiHeaders } from '../apiHeaders';
 import { 
   CheckSquare, 
   Square, 
@@ -36,8 +37,8 @@ export default function DailyPlanner({ token, targetExam }) {
     setLoading(true);
     try {
       const [tasksRes, statsRes] = await Promise.all([
-        fetch('/api/planner/tasks', { headers: { 'Authorization': `Bearer ${token}` } }),
-        fetch('/api/planner/stats', { headers: { 'Authorization': `Bearer ${token}` } })
+        fetch('/api/planner/tasks', { headers: { 'Authorization': `Bearer ${token}`, ...getGeminiApiHeaders() } }),
+        fetch('/api/planner/stats', { headers: { 'Authorization': `Bearer ${token}`, ...getGeminiApiHeaders() } })
       ]);
       if (tasksRes.ok) {
         const tData = await tasksRes.json();
@@ -95,7 +96,8 @@ export default function DailyPlanner({ token, targetExam }) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          'Authorization': `Bearer ${token}`,
+          ...getGeminiApiHeaders()
         },
         body: JSON.stringify({
           title: newTitle.trim(),
@@ -116,7 +118,7 @@ export default function DailyPlanner({ token, targetExam }) {
     try {
       const res = await fetch(`/api/planner/tasks/${taskId}/toggle`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: { 'Authorization': `Bearer ${token}`, ...getGeminiApiHeaders() }
       });
       if (res.ok) {
         await fetchPlannerData();
@@ -130,7 +132,7 @@ export default function DailyPlanner({ token, targetExam }) {
     try {
       const res = await fetch(`/api/planner/tasks/${taskId}`, {
         method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: { 'Authorization': `Bearer ${token}`, ...getGeminiApiHeaders() }
       });
       if (res.ok) {
         await fetchPlannerData();
