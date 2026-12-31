@@ -1,0 +1,46 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Pariksha Copilot",
+  "version": "1.0.0",
+  "identifier": "com.parikshacopilot.desktop",
+  "build": {
+    "frontendDist": "../frontend/dist",
+    "beforeBuildCommand": "cd ../frontend && npm install && npm run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Pariksha Copilot",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 960,
+        "minHeight": 640,
+        "resizable": true,
+        "fullscreen": false,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "shortDescription": "AI-powered exam preparation copilot",
+    "longDescription": "Pariksha Copilot is an AI-powered preparation platform and study copilot for Indian competitive examinations.",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false
+      }
+    }
+  }
+}
